@@ -269,7 +269,7 @@ export function NotificationCenter() {
         </SheetHeader>
 
         {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <div className="flex-1 overflow-y-auto overscroll-contain custom-scrollbar p-4 space-y-3">
           {loading ? (
             <div className="space-y-3" data-testid="notifications-loading">
               <Skeleton className="h-20 w-full rounded-lg" />

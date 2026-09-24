@@ -32,7 +32,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={cn(sourceSans.variable, "h-full scroll-smooth antialiased")}>
+    <html
+      lang="en"
+      data-scroll-behavior="smooth"
+      className={cn(sourceSans.variable, "h-full scroll-smooth antialiased")}
+    >
       <body className="flex min-h-full flex-col bg-background font-sans text-foreground">
         <AppProviders>{children}</AppProviders>
       </body>
