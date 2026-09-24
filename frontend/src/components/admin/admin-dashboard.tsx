@@ -126,55 +126,83 @@ export function AdminDashboard() {
 
   return (
     <div className="space-y-8" data-testid="admin-dashboard">
+      {/* Collegiate Admin Operations Banner */}
+      <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-r from-card via-card to-primary/5 p-6 shadow-xs sm:p-8">
+        <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary shadow-xs mb-3">
+          <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span>CENTRAL CAMPUS INFRASTRUCTURE · ADMINISTRATIVE CONTROL CONSOLE</span>
+        </div>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          Campus Facilities &amp; Administrative Operations
+        </h1>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+          Supervise campus accounts, configure learning spaces and section mappings, monitor equipment asset lifecycles, and oversee maintenance operations.
+        </p>
+      </div>
+
       {/* Metric Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
+        <Card className="group transition-all duration-200 hover:border-primary/40 hover:shadow-xs">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Campus Accounts</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-sm font-semibold">Campus Accounts</CardTitle>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+              <Users className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{data.totalUsers}</div>
-            <p className="text-xs text-muted-foreground mt-1">
-              <span className="text-emerald-600 font-medium dark:text-emerald-400">{data.activeUsers} active</span>
+            <div className="text-3xl font-bold tracking-tight text-foreground">{data.totalUsers}</div>
+            <p className="text-xs text-muted-foreground mt-1.5 flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold dark:text-emerald-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                {data.activeUsers} active
+              </span>
               {data.disabledUsers > 0 && <span> · {data.disabledUsers} disabled</span>}
             </p>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="group transition-all duration-200 hover:border-primary/40 hover:shadow-xs">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Classrooms</CardTitle>
-            <Building2 className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-sm font-semibold">Classrooms</CardTitle>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+              <Building2 className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{data.totalClassrooms}</div>
-            <p className="text-xs text-muted-foreground mt-1">Configured learning spaces</p>
+            <div className="text-3xl font-bold tracking-tight text-foreground">{data.totalClassrooms}</div>
+            <p className="text-xs text-muted-foreground mt-1.5">Configured learning spaces</p>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="group transition-all duration-200 hover:border-primary/40 hover:shadow-xs">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Classroom Assets</CardTitle>
-            <Package className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-sm font-semibold">Classroom Assets</CardTitle>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+              <Package className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{totalAssetsCount}</div>
-            <p className="text-xs text-muted-foreground mt-1">
-              <span className="text-emerald-600 font-medium dark:text-emerald-400">{totalActiveAssets} active</span>
+            <div className="text-3xl font-bold tracking-tight text-foreground">{totalAssetsCount}</div>
+            <p className="text-xs text-muted-foreground mt-1.5 flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold dark:text-emerald-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                {totalActiveAssets} active
+              </span>
               {totalRetiredAssets > 0 && <span> · {totalRetiredAssets} retired</span>}
             </p>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="group transition-all duration-200 hover:border-amber-500/40 hover:shadow-xs">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active Tickets</CardTitle>
-            <Wrench className="h-4 w-4 text-amber-500" />
+            <CardTitle className="text-sm font-semibold">Active Tickets</CardTitle>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 group-hover:bg-amber-500 group-hover:text-white transition-colors">
+              <Wrench className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">{activeTicketsCount}</div>
-            <p className="text-xs text-muted-foreground mt-1">Requiring review, worker, or parts</p>
+            <div className="text-3xl font-bold tracking-tight text-amber-600 dark:text-amber-400">{activeTicketsCount}</div>
+            <p className="text-xs text-muted-foreground mt-1.5">Requiring review, worker, or parts</p>
           </CardContent>
         </Card>
       </div>

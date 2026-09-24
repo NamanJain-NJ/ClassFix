@@ -60,43 +60,84 @@ export function ClassroomListPanel() {
   }
 
   return (
-    <div className="space-y-8">
-      <form className="max-w-lg space-y-4 rounded-xl border border-border bg-card p-4" onSubmit={(event) => void onCreate(event)}>
-        <h2 className="font-heading text-heading font-semibold">Add classroom</h2>
-        <Field id="code" label="Room code">
-          <Input id="code" value={code} onChange={(event) => setCode(event.target.value)} required maxLength={32} />
-        </Field>
-        <Field id="label" label="Label">
-          <Input id="label" value={label} onChange={(event) => setLabel(event.target.value)} required maxLength={160} />
-        </Field>
-        {error ? (
-          <p className="text-sm text-destructive" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <Button type="submit" disabled={saving}>
-          {saving ? "Saving…" : "Create classroom"}
-        </Button>
-      </form>
-      {rooms.length === 0 ? (
-        <EmptyState title="No classrooms" description="Create a classroom to assign sections and print a QR code." />
-      ) : (
-        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-          {rooms.map((room) => (
-            <li key={room.id} className="flex items-center justify-between gap-4 px-4 py-3">
-              <div>
-                <p className="font-medium text-foreground">
-                  {room.code} · {room.label}
-                </p>
-                <p className="text-sm text-muted-foreground">{room.active ? "Active" : "Inactive"}</p>
-              </div>
-              <ButtonLink href={`/app/classrooms/${room.id}`} variant="outline">
-                Manage
-              </ButtonLink>
-            </li>
-          ))}
-        </ul>
-      )}
+    <div className="space-y-6">
+      {/* Collegiate Operations Banner */}
+      <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-r from-card via-card to-primary/5 p-6 shadow-xs">
+        <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary shadow-xs mb-2">
+          <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span>CAMPUS FACILITIES · ROOM CONFIGURATION &amp; QR DISPATCH</span>
+        </div>
+        <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          Classrooms &amp; Learning Spaces Directory
+        </h1>
+        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+          Define campus teaching spaces, map academic programs and sections, and generate classroom QR codes for on-site ticket logging.
+        </p>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Add classroom form */}
+        <div className="lg:col-span-1">
+          <form className="space-y-4 rounded-xl border border-border/80 bg-card p-5 shadow-xs" onSubmit={(event) => void onCreate(event)}>
+            <div>
+              <h2 className="font-heading text-base font-bold text-foreground">Add Classroom</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">Register a new room code and label</p>
+            </div>
+            <Field id="code" label="Room code">
+              <Input id="code" value={code} onChange={(event) => setCode(event.target.value)} required maxLength={32} placeholder="e.g. 205, LAB-3" className="text-xs" />
+            </Field>
+            <Field id="label" label="Label">
+              <Input id="label" value={label} onChange={(event) => setLabel(event.target.value)} required maxLength={160} placeholder="e.g. Lecture Hall B" className="text-xs" />
+            </Field>
+            {error ? (
+              <p className="text-xs text-destructive" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <Button type="submit" disabled={saving} className="w-full font-semibold shadow-xs">
+              {saving ? "Saving…" : "Create Classroom"}
+            </Button>
+          </form>
+        </div>
+
+        {/* Classroom list */}
+        <div className="lg:col-span-2 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-heading text-base font-bold text-foreground">Configured Classrooms</h2>
+            <span className="text-xs text-muted-foreground">{rooms.length} learning spaces</span>
+          </div>
+
+          {rooms.length === 0 ? (
+            <EmptyState title="No classrooms" description="Create a classroom to assign sections and print a QR code." />
+          ) : (
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {rooms.map((room) => (
+                <li key={room.id} className="group rounded-xl border border-border/80 bg-card p-4 shadow-xs transition-all hover:border-primary/40 hover:shadow-2xs flex flex-col justify-between">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-xs font-bold bg-primary/10 text-primary px-2 py-0.5 rounded border border-primary/20">
+                        {room.code}
+                      </span>
+                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${room.active ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "bg-muted text-muted-foreground"}`}>
+                        {room.active ? "Active" : "Inactive"}
+                      </span>
+                    </div>
+                    <div>
+                      <p className="font-semibold text-sm text-foreground">{room.label}</p>
+                      <p className="text-xs text-muted-foreground">Classroom ID #{room.id}</p>
+                    </div>
+                  </div>
+                  <div className="mt-3 pt-3 border-t border-border/50">
+                    <ButtonLink href={`/app/classrooms/${room.id}`} variant="outline" size="sm" className="w-full justify-center text-xs h-8">
+                      Manage &amp; QR Code
+                    </ButtonLink>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

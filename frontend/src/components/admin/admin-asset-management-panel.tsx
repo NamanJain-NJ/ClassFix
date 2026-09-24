@@ -185,38 +185,58 @@ export function AdminAssetManagementPanel() {
 
   return (
     <div className="space-y-6" data-testid="admin-asset-management-panel">
+      {/* Collegiate Operations Banner */}
+      <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-r from-card via-card to-primary/5 p-6 shadow-xs">
+        <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary shadow-xs mb-2">
+          <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span>CAMPUS HARDWARE &amp; ASSETS · INVENTORY AUDIT</span>
+        </div>
+        <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          Classroom Asset Registry &amp; Lifecycle
+        </h1>
+        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+          Track electrical systems, audiovisual units, smart boards, and air conditioners across learning spaces.
+        </p>
+      </div>
+
       {/* Metric Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card>
+        <Card className="group transition-all duration-200 hover:border-primary/40 hover:shadow-xs">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Inventory</CardTitle>
-            <Package className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-sm font-semibold">Total Inventory</CardTitle>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+              <Package className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{assets?.length ?? 0}</div>
-            <p className="text-xs text-muted-foreground mt-1">Classroom equipment items</p>
+            <div className="text-3xl font-bold tracking-tight text-foreground">{assets?.length ?? 0}</div>
+            <p className="text-xs text-muted-foreground mt-1.5">Classroom equipment items</p>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="group transition-all duration-200 hover:border-emerald-500/40 hover:shadow-xs">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active Equipment</CardTitle>
-            <PackageCheck className="h-4 w-4 text-emerald-500" />
+            <CardTitle className="text-sm font-semibold">Active Equipment</CardTitle>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 group-hover:bg-emerald-500 group-hover:text-white transition-colors">
+              <PackageCheck className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{activeCount}</div>
-            <p className="text-xs text-muted-foreground mt-1">Available for issue reporting</p>
+            <div className="text-3xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">{activeCount}</div>
+            <p className="text-xs text-muted-foreground mt-1.5">Available for issue reporting</p>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="group transition-all duration-200 hover:border-border hover:shadow-xs">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Retired Equipment</CardTitle>
-            <PackageX className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-sm font-semibold">Retired Equipment</CardTitle>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted text-muted-foreground group-hover:bg-foreground/10 transition-colors">
+              <PackageX className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-muted-foreground">{retiredCount}</div>
-            <p className="text-xs text-muted-foreground mt-1">Decommissioned or replaced</p>
+            <div className="text-3xl font-bold tracking-tight text-muted-foreground">{retiredCount}</div>
+            <p className="text-xs text-muted-foreground mt-1.5">Decommissioned or replaced</p>
           </CardContent>
         </Card>
       </div>

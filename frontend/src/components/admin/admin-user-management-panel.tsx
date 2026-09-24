@@ -305,16 +305,30 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
 
   return (
     <div className="space-y-6" data-testid="admin-user-management-panel">
+      {/* Collegiate Operations Banner */}
+      <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-r from-card via-card to-primary/5 p-6 shadow-xs">
+        <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary shadow-xs mb-2">
+          <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span>CAMPUS ACCESS &amp; DIRECTORY · ACCOUNT ADMINISTRATION</span>
+        </div>
+        <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          Authorized Campus User Directory
+        </h1>
+        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+          Provision institutional accounts, manage CR classroom assignments, inspect technician workloads, and rotate security credentials.
+        </p>
+      </div>
+
       {/* Header and Controls */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         {/* Role Tabs */}
-        <div className="flex flex-wrap gap-1 rounded-lg border border-border bg-muted/40 p-1">
+        <div className="flex flex-wrap gap-1 rounded-lg border border-border/80 bg-muted/50 p-1 shadow-2xs">
           <Button
             type="button"
             size="sm"
             variant={selectedRole === "ALL" ? "default" : "ghost"}
             onClick={() => setSelectedRole("ALL")}
-            className="text-xs h-8"
+            className="text-xs h-8 font-medium"
           >
             All Accounts
           </Button>
@@ -323,7 +337,7 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
             size="sm"
             variant={selectedRole === "CR" ? "default" : "ghost"}
             onClick={() => setSelectedRole("CR")}
-            className="text-xs h-8"
+            className="text-xs h-8 font-medium"
           >
             Class Reps (CR)
           </Button>
@@ -332,7 +346,7 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
             size="sm"
             variant={selectedRole === "MAINTENANCE_WORKER" ? "default" : "ghost"}
             onClick={() => setSelectedRole("MAINTENANCE_WORKER")}
-            className="text-xs h-8"
+            className="text-xs h-8 font-medium"
           >
             Maintenance Staff
           </Button>
@@ -341,7 +355,7 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
             size="sm"
             variant={selectedRole === "ADMIN" ? "default" : "ghost"}
             onClick={() => setSelectedRole("ADMIN")}
-            className="text-xs h-8"
+            className="text-xs h-8 font-medium"
           >
             Admins
           </Button>
@@ -354,7 +368,7 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
             setCreateError(null);
             setIsCreateOpen(true);
           }}
-          className="gap-1.5 shrink-0"
+          className="gap-1.5 shrink-0 shadow-xs font-semibold"
         >
           <UserPlus className="h-4 w-4" />
           Create User

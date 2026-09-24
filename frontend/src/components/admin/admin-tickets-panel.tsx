@@ -197,15 +197,29 @@ export function AdminTicketsPanel() {
 
   return (
     <div className="space-y-6" data-testid="admin-tickets-panel">
+      {/* Collegiate Operations Banner */}
+      <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-r from-card via-card to-primary/5 p-6 shadow-xs">
+        <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary shadow-xs mb-2">
+          <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span>CAMPUS MAINTENANCE QUEUE · DISPATCH &amp; SUPERVISION</span>
+        </div>
+        <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          Classroom Maintenance Ticket Dispatch
+        </h1>
+        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+          Triage incoming classroom reports, assign qualified technicians, track ongoing repairs, and inspect verification records.
+        </p>
+      </div>
+
       {/* Header Tabs */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-1 rounded-lg border border-border bg-muted/40 p-1">
+        <div className="flex flex-wrap gap-1 rounded-lg border border-border/80 bg-muted/50 p-1 shadow-2xs">
           <Button
             type="button"
             size="sm"
             variant={activeTab === "ALL" ? "default" : "ghost"}
             onClick={() => setActiveTab("ALL")}
-            className="text-xs h-8"
+            className="text-xs h-8 font-medium"
           >
             All Tickets
           </Button>
@@ -214,7 +228,7 @@ export function AdminTicketsPanel() {
             size="sm"
             variant={activeTab === "NEEDS_ATTENTION" ? "default" : "ghost"}
             onClick={() => setActiveTab("NEEDS_ATTENTION")}
-            className="text-xs h-8"
+            className="text-xs h-8 font-medium"
           >
             Needs Attention
           </Button>
@@ -223,7 +237,7 @@ export function AdminTicketsPanel() {
             size="sm"
             variant={activeTab === "IN_PROGRESS" ? "default" : "ghost"}
             onClick={() => setActiveTab("IN_PROGRESS")}
-            className="text-xs h-8"
+            className="text-xs h-8 font-medium"
           >
             Active Repairs
           </Button>
@@ -232,9 +246,9 @@ export function AdminTicketsPanel() {
             size="sm"
             variant={activeTab === "COMPLETED" ? "default" : "ghost"}
             onClick={() => setActiveTab("COMPLETED")}
-            className="text-xs h-8"
+            className="text-xs h-8 font-medium"
           >
-            Resolved & Closed
+            Resolved &amp; Closed
           </Button>
         </div>
 
@@ -245,7 +259,7 @@ export function AdminTicketsPanel() {
             placeholder="Search tickets, rooms, workers..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 h-9"
+            className="pl-9 h-9 text-xs"
           />
         </div>
       </div>

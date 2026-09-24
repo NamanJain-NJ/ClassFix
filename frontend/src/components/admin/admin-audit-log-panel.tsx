@@ -126,6 +126,20 @@ export function AdminAuditLogPanel() {
 
   return (
     <div className="space-y-6" data-testid="admin-audit-log-panel">
+      {/* Collegiate Operations Banner */}
+      <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-r from-card via-card to-primary/5 p-6 shadow-xs">
+        <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary shadow-xs mb-2">
+          <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span>SECURITY &amp; COMPLIANCE · IMMUTABLE AUDIT TRAIL</span>
+        </div>
+        <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          System Security &amp; Administrative Audit Trail
+        </h1>
+        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+          Inspect immutable records of administrative actions, account provisioning, password resets, and room token rotations.
+        </p>
+      </div>
+
       {/* Overview and Filter Controls */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
