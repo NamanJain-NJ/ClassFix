@@ -4,20 +4,28 @@ import { footerLinks, siteName, siteTagline } from "@/lib/site";
 
 export function SiteFooter() {
   return (
-    <footer className="mt-auto border-t border-border bg-card">
-      <Container className="grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-3">
+    <footer className="mt-auto border-t border-border/80 bg-card">
+      <Container className="grid gap-8 py-12 sm:grid-cols-2 lg:grid-cols-3">
         <div>
-          <p className="font-semibold">{siteName}</p>
-          <p className="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">{siteTagline}</p>
+          <div className="flex items-center gap-2 font-bold text-foreground tracking-tight">
+            <div className="flex h-6 w-6 items-center justify-center rounded bg-primary text-primary-foreground text-xs font-black">
+              CF
+            </div>
+            <span className="text-base">{siteName}</span>
+          </div>
+          <p className="mt-2.5 max-w-sm text-sm leading-relaxed text-muted-foreground">{siteTagline}</p>
+          <span className="mt-4 inline-block rounded-md bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+            Campus Operations Network
+          </span>
         </div>
         <nav aria-label="Footer">
-          <p className="text-sm font-medium">Navigation</p>
+          <p className="text-sm font-bold text-foreground">Navigation</p>
           <ul className="mt-3 grid gap-2 text-sm text-muted-foreground">
             {footerLinks.map((link) => (
               <li key={link.href}>
                 <Link
                   href={link.href}
-                  className="hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  className="hover:text-primary transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                 >
                   {link.label}
                 </Link>

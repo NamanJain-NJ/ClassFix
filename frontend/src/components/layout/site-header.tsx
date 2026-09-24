@@ -12,35 +12,44 @@ export function SiteHeader() {
   const [open, setOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-background">
+    <header className="sticky top-0 z-50 border-b border-border/80 bg-card/90 backdrop-blur-md">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground"
       >
         Skip to content
       </a>
-      <Container className="flex items-center justify-between gap-4 py-3">
+      <Container className="flex items-center justify-between gap-4 py-3.5">
         <Link
           href="/"
-          className="flex items-center gap-2 rounded-md font-semibold tracking-tight focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          className="flex items-center gap-2.5 rounded-lg font-semibold tracking-tight transition-transform hover:scale-[1.01] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
-          <Wrench className="h-5 w-5 text-primary" aria-hidden="true" />
-          {siteName}
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
+            <Wrench className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-base font-bold text-foreground tracking-tight">{siteName}</span>
+            <span className="hidden sm:inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-primary uppercase">
+              Campus Portal
+            </span>
+          </div>
         </Link>
 
-        <nav className="hidden items-center gap-6 md:flex" aria-label="Primary">
+        <nav className="hidden items-center gap-2 lg:gap-3 md:flex" aria-label="Primary">
           {navLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
-              className="text-sm text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              className="rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-all hover:bg-muted/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
               {link.label}
             </Link>
           ))}
-          <ButtonLink href="/access" size="lg">
-            Access Portal
-          </ButtonLink>
+          <div className="ml-2 pl-2 border-l border-border/80">
+            <ButtonLink href="/access" size="default" className="shadow-xs font-semibold">
+              Access Portal
+            </ButtonLink>
+          </div>
         </nav>
 
         <Button

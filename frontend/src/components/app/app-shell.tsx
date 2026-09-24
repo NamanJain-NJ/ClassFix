@@ -43,12 +43,21 @@ export function AppShell({ session, children }: AppShellProps) {
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
-        <div className="border-b border-sidebar-border px-4 py-4">
-          <Link href="/app" className="block font-heading text-base font-semibold tracking-tight">
-            {siteName}
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
+        <div className="border-b border-sidebar-border px-5 py-4">
+          <Link href="/app" className="flex items-center gap-2.5 font-heading text-base font-bold tracking-tight text-white hover:opacity-95 transition-opacity">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground font-black text-xs shadow-xs">
+              CF
+            </div>
+            <div>
+              <span className="block leading-tight text-sm font-bold text-white tracking-tight">{siteName}</span>
+              <span className="block text-[10px] font-semibold tracking-wider text-sidebar-foreground/70 uppercase">Campus Operations</span>
+            </div>
           </Link>
-          <p className="mt-1 text-xs text-sidebar-foreground/75">{ROLE_LABELS[session.role]}</p>
+          <div className="mt-3 flex items-center justify-between rounded-md bg-white/5 px-2.5 py-1 text-xs text-sidebar-foreground/90 border border-white/10">
+            <span className="font-medium truncate">{ROLE_LABELS[session.role]}</span>
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          </div>
         </div>
         <nav aria-label="Application" className="flex-1 overflow-y-auto p-3">
           <AppNavList items={items} />

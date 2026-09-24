@@ -29,16 +29,18 @@ export default async function AccessPage({
         </p>
       )}
 
-      <div className="space-y-2">
-        <h2 className="text-base font-semibold text-foreground">
-          {session ? "Switch Account / Sign in as Different Role" : "Sign In"}
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          Sign in with your campus email address and password.
-        </p>
-      </div>
+      <div className="rounded-2xl border border-border/80 bg-card p-6 sm:p-8 shadow-sm">
+        <div className="space-y-1.5 border-b border-border/70 pb-4">
+          <h2 className="text-lg font-bold text-foreground">
+            {session ? "Switch Account / Sign in as Different Role" : "Sign In to Campus Workspace"}
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Sign in with your campus email address and password.
+          </p>
+        </div>
 
-      <LoginForm nextPath={destination} />
+        <LoginForm nextPath={destination} />
+      </div>
     </SimplePage>
   );
 }

@@ -36,16 +36,16 @@ export function ActiveSessionBanner({ session }: { session: SessionUser }) {
     );
 
   return (
-    <div className="mb-8 rounded-xl border border-border bg-card p-5 shadow-xs">
+    <div className="mb-8 rounded-xl border border-border/80 bg-card p-5 shadow-xs">
       <div className="flex items-start justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 border border-primary/15 shadow-2xs">
             {roleIcon}
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-foreground">{session.displayName}</span>
-              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+              <span className="text-sm font-bold text-foreground">{session.displayName}</span>
+              <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary border border-primary/20">
                 {ROLE_LABELS[session.role]}
               </span>
             </div>
@@ -54,8 +54,8 @@ export function ActiveSessionBanner({ session }: { session: SessionUser }) {
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2 pt-2 border-t border-border">
-        <ButtonLink href="/app" size="sm" className="gap-1.5">
+      <div className="mt-4 flex flex-wrap items-center gap-2 pt-3 border-t border-border/70">
+        <ButtonLink href="/app" size="sm" className="gap-1.5 font-semibold shadow-xs">
           <span>Go to {ROLE_LABELS[session.role]} portal</span>
           <ArrowRight className="h-3.5 w-3.5" />
         </ButtonLink>

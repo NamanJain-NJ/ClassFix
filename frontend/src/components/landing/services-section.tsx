@@ -52,12 +52,17 @@ export function ServicesSection() {
           title="What ClassFix covers"
           description="These are the operations the platform is designed to support. They are not live on this public page."
         />
-        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {services.map((service) => (
-            <li key={service.title} className="rounded-lg border border-border bg-card p-5">
-              <service.icon className="h-5 w-5 text-primary" aria-hidden="true" />
-              <h3 className="mt-3 text-base font-semibold">{service.title}</h3>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">{service.body}</p>
+            <li
+              key={service.title}
+              className="group rounded-xl border border-border/80 bg-card p-6 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors duration-200 group-hover:bg-primary group-hover:text-primary-foreground">
+                <service.icon className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <h3 className="mt-4 text-base font-bold text-foreground">{service.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{service.body}</p>
             </li>
           ))}
         </ul>

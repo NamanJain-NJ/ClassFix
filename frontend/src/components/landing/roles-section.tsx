@@ -26,13 +26,29 @@ export function RolesSection() {
           title="Roles with different responsibilities"
           description="Access is role-based. The public landing page does not grant classroom or ticket permissions."
         />
-        <ul className="mt-10 grid gap-4 lg:grid-cols-3">
-          {roles.map((role) => (
-            <li key={role.title} className="rounded-lg border border-border bg-background p-5">
-              <h3 className="text-base font-semibold">{role.title}</h3>
-              <p className="mt-3 text-sm leading-6 text-muted-foreground">{role.body}</p>
-            </li>
-          ))}
+        <ul className="mt-10 grid gap-5 lg:grid-cols-3">
+          {roles.map((role, idx) => {
+            const badgeColor =
+              idx === 0
+                ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"
+                : idx === 1
+                  ? "bg-amber-500/10 text-amber-600 border-amber-500/20"
+                  : "bg-primary/10 text-primary border-primary/20";
+            return (
+              <li
+                key={role.title}
+                className="flex flex-col justify-between rounded-xl border border-border/80 bg-card p-6 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+              >
+                <div>
+                  <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${badgeColor} mb-3 uppercase tracking-wider`}>
+                    Campus Role
+                  </span>
+                  <h3 className="text-lg font-bold text-foreground">{role.title}</h3>
+                  <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{role.body}</p>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       </Container>
     </section>

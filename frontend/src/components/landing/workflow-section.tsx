@@ -40,10 +40,15 @@ export function WorkflowSection() {
         />
         <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {steps.map((step, index) => (
-            <li key={step.name} className="rounded-lg border border-border bg-card p-4">
-              <p className="text-xs font-medium text-muted-foreground">Step {index + 1}</p>
-              <h3 className="mt-2 text-base font-semibold">{step.name}</h3>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">{step.detail}</p>
+            <li
+              key={step.name}
+              className="group rounded-xl border border-border/80 bg-card p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+            >
+              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors duration-200">
+                0{index + 1}
+              </div>
+              <h3 className="mt-3 text-base font-bold text-foreground">{step.name}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{step.detail}</p>
             </li>
           ))}
         </ol>
