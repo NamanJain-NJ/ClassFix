@@ -24,16 +24,20 @@ export default async function AccessPage({
       {session ? (
         <ActiveSessionBanner session={session} />
       ) : (
-        <p>
-          Sign in with the account issued to you as a Class Representative, maintenance worker, or
-          administrator. There is no guest login and no password on this page.
+        <p className="text-sm text-muted-foreground">
+          Sign in with your campus-issued credentials to access your classroom, maintenance queue, or administration workspace.
         </p>
       )}
-      {session ? (
-        <p className="text-xs text-muted-foreground mt-4 font-medium uppercase tracking-wider">
-          Sign in to switch account
+
+      <div className="space-y-2">
+        <h2 className="text-base font-semibold text-foreground">
+          {session ? "Switch Account / Sign in as Different Role" : "Sign In"}
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Use your email and password, or choose a 1-click role shortcut below.
         </p>
-      ) : null}
+      </div>
+
       <LoginForm nextPath={destination} />
     </SimplePage>
   );
