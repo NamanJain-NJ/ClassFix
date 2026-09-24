@@ -28,17 +28,17 @@ export function AppNavList({
               aria-current={active ? "page" : undefined}
               onClick={onNavigate}
               className={cn(
-                "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium outline-none transition-all duration-150 focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                "flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-[0.9375rem] font-medium outline-none transition-all duration-150 focus-visible:ring-2 focus-visible:ring-sidebar-ring",
                 variant === "sidebar"
                   ? active
-                    ? "bg-white/10 text-white font-semibold shadow-2xs border-l-2 border-sidebar-primary pl-2.5"
-                    : "text-sidebar-foreground/80 hover:bg-white/5 hover:text-white"
+                    ? "bg-white/12 text-white font-bold shadow-xs border-l-3 border-sidebar-primary pl-3"
+                    : "text-sidebar-foreground/85 hover:bg-white/6 hover:text-white"
                   : active
-                    ? "bg-primary/10 text-primary font-semibold"
+                    ? "bg-primary/10 text-primary font-bold"
                     : "text-foreground hover:bg-muted",
               )}
             >
-              <Icon className="size-4 shrink-0" aria-hidden />
+              <Icon className="size-5 shrink-0" aria-hidden />
               {item.label}
             </Link>
           </li>

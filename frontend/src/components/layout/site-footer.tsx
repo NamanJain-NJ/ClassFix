@@ -3,48 +3,97 @@ import { Container } from "@/components/layout/container";
 import { footerLinks, siteName, siteTagline } from "@/lib/site";
 
 export function SiteFooter() {
+  const platformLinks = footerLinks.filter((l) =>
+    ["/#problem", "/#how-it-works", "/#services", "/#roles"].includes(l.href),
+  );
+  const portalLinks = footerLinks.filter((l) =>
+    ["/access", "/status", "/contact"].includes(l.href),
+  );
+  const legalLinks = footerLinks.filter((l) =>
+    ["/privacy", "/terms"].includes(l.href),
+  );
+
   return (
     <footer className="mt-auto border-t border-border/80 bg-card">
-      <Container className="grid gap-8 py-12 sm:grid-cols-2 lg:grid-cols-3">
-        <div>
-          <div className="flex items-center gap-2 font-bold text-foreground tracking-tight">
-            <div className="flex h-6 w-6 items-center justify-center rounded bg-primary text-primary-foreground text-xs font-black">
+      <Container className="grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Col 1: Identity & Operations Badge */}
+        <div className="space-y-4">
+          <div className="flex items-center gap-2.5 font-bold text-foreground tracking-tight">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground text-xs font-black shadow-xs">
               CF
             </div>
-            <span className="text-base">{siteName}</span>
+            <span className="text-lg font-bold">{siteName}</span>
           </div>
-          <p className="mt-2.5 max-w-sm text-sm leading-relaxed text-muted-foreground">{siteTagline}</p>
-          <span className="mt-4 inline-block rounded-md bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-            Campus Operations Network
-          </span>
+          <p className="text-sm leading-relaxed text-muted-foreground">{siteTagline}</p>
+          <div className="flex items-center gap-2 rounded-lg border border-border/80 bg-background/80 p-3 text-xs text-muted-foreground shadow-2xs">
+            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <div>
+              <span className="font-semibold text-foreground block">Campus Operations Live</span>
+              <span>Classroom Facility Network</span>
+            </div>
+          </div>
         </div>
-        <nav aria-label="Footer">
-          <p className="text-sm font-bold text-foreground">Navigation</p>
-          <ul className="mt-3 grid gap-2 text-sm text-muted-foreground">
-            {footerLinks.map((link) => (
+
+        {/* Col 2: Platform Architecture */}
+        <div>
+          <p className="text-sm font-bold text-foreground uppercase tracking-wider">Platform Guide</p>
+          <ul className="mt-4 space-y-2.5 text-sm text-muted-foreground">
+            {platformLinks.map((link) => (
               <li key={link.href}>
                 <Link
                   href={link.href}
-                  className="hover:text-primary transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  className="font-medium hover:text-primary transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                 >
                   {link.label}
                 </Link>
               </li>
             ))}
           </ul>
-        </nav>
+        </div>
+
+        {/* Col 3: Workspaces & Access */}
         <div>
-          <p className="text-sm font-medium">Contact</p>
-          <p className="mt-3 text-sm leading-6 text-muted-foreground">
-            Account and support channels will be published by the campus administrator. This site
-            does not list an unverified email address.
+          <p className="text-sm font-bold text-foreground uppercase tracking-wider">Access &amp; Services</p>
+          <ul className="mt-4 space-y-2.5 text-sm text-muted-foreground">
+            {portalLinks.map((link) => (
+              <li key={link.href}>
+                <Link
+                  href={link.href}
+                  className="font-medium hover:text-primary transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                >
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* Col 4: Campus Governance & Policies */}
+        <div>
+          <p className="text-sm font-bold text-foreground uppercase tracking-wider">Policies &amp; Support</p>
+          <ul className="mt-4 space-y-2.5 text-sm text-muted-foreground">
+            {legalLinks.map((link) => (
+              <li key={link.href}>
+                <Link
+                  href={link.href}
+                  className="font-medium hover:text-primary transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                >
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-xs leading-relaxed text-muted-foreground/80 border-t border-border/70 pt-3">
+            Account and support channels are published by the campus administrator.
           </p>
         </div>
       </Container>
-      <div className="border-t border-border">
-        <Container className="flex flex-col gap-2 py-4 text-xs text-muted-foreground sm:flex-row sm:justify-between">
-          <p>{siteName}</p>
-          <p>Classroom operations software. Not an official university portal.</p>
+
+      {/* Bottom Bar */}
+      <div className="border-t border-border/80 bg-background/50">
+        <Container className="flex flex-col gap-2.5 py-5 text-xs font-medium text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+          <p>© {new Date().getFullYear()} {siteName} · Classroom Operations Software</p>
+          <p className="text-muted-foreground/80">Authorized campus deployment · Not an official university website</p>
         </Container>
       </div>
     </footer>
