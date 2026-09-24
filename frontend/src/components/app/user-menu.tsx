@@ -12,19 +12,25 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { apiFetch, ensureCsrfCookie } from "@/lib/api";
+import { LogOut } from "lucide-react";
 import { displayInitials, ROLE_LABELS, type SessionUser } from "@/lib/auth/roles";
 
 export function UserMenu({ session }: { session: SessionUser }) {
   const router = useRouter();
 
   async function signOut() {
-    await ensureCsrfCookie();
-    await apiFetch("/api/auth/logout", { method: "POST" });
-    if (typeof window !== "undefined") {
-      window.location.href = "/access";
-    } else {
-      router.push("/access");
-      router.refresh();
+    try {
+      await ensureCsrfCookie();
+      await apiFetch("/api/auth/logout", { method: "POST" });
+    } catch (e) {
+      console.error("Sign out failed:", e);
+    } finally {
+      if (typeof window !== "undefined") {
+        window.location.href = "/access";
+      } else {
+        router.push("/access");
+        router.refresh();
+      }
     }
   }
 
@@ -51,7 +57,14 @@ export function UserMenu({ session }: { session: SessionUser }) {
           <p className="mt-1 text-xs font-normal">{ROLE_LABELS[session.role]}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => void signOut()}>Sign out</DropdownMenuItem>
+        <DropdownMenuItem
+          variant="destructive"
+          className="cursor-pointer"
+          onClick={() => void signOut()}
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          <span>Sign out</span>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
