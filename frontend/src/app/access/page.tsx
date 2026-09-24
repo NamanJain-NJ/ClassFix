@@ -34,7 +34,7 @@ export default async function AccessPage({
           {session ? "Switch Account / Sign in as Different Role" : "Sign In"}
         </h2>
         <p className="text-xs text-muted-foreground">
-          Use your email and password, or choose a 1-click role shortcut below.
+          Sign in with your campus email address and password.
         </p>
       </div>
 
