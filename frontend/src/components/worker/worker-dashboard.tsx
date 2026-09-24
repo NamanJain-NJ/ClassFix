@@ -287,12 +287,21 @@ export function WorkerDashboard() {
     return null;
   }
 
-  const { summary } = data;
-  const activeWorkTickets = data.assignedTickets;
-  const quickFixTickets = data.quickFixTickets;
-  const onHoldTickets = data.onHoldTickets;
-  const claimableTickets = data.availableToClaim;
-  const historyTickets = data.recentHistory;
+  const summary = data.summary || {
+    assigned: 0,
+    inProgress: 0,
+    awaitingParts: 0,
+    escalated: 0,
+    availableToClaim: 0,
+    quickFixCount: 0,
+    resolved: 0,
+    totalManaged: 0,
+  };
+  const activeWorkTickets = Array.isArray(data.assignedTickets) ? data.assignedTickets : [];
+  const quickFixTickets = Array.isArray(data.quickFixTickets) ? data.quickFixTickets : [];
+  const onHoldTickets = Array.isArray(data.onHoldTickets) ? data.onHoldTickets : [];
+  const claimableTickets = Array.isArray(data.availableToClaim) ? data.availableToClaim : [];
+  const historyTickets = Array.isArray(data.recentHistory) ? data.recentHistory : [];
 
   // Active list selection
   const currentList =

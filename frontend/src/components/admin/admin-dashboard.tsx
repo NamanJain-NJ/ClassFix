@@ -82,12 +82,35 @@ export function AdminDashboard() {
     return <EmptyState title="No system data" description="System telemetry is unavailable at this time." />;
   }
 
-  const activeTicketsCount = Object.entries(data.ticketsByStatus).reduce((acc, [status, count]) => {
-    if (["SUBMITTED", "UNDER_REVIEW", "APPROVED", "ASSIGNED", "IN_PROGRESS", "AWAITING_PARTS", "ESCALATED", "REOPENED"].includes(status)) {
-      return acc + count;
-    }
-    return acc;
-  }, 0);
+  const rawTicketsByStatus = data.ticketsByStatus || {};
+  const statusMap: Record<string, number> = {
+    SUBMITTED: data.openTickets ?? 0,
+    UNDER_REVIEW: 0,
+    APPROVED: 0,
+    ASSIGNED: 0,
+    IN_PROGRESS: data.inProgressTickets ?? 0,
+    AWAITING_PARTS: data.onHoldTickets ?? 0,
+    ESCALATED: 0,
+    RESOLVED: data.resolvedTickets ?? 0,
+    CLOSED: data.closedTickets ?? 0,
+    ...rawTicketsByStatus,
+  };
+
+  const activeTicketsCount =
+    data.openTickets !== undefined || data.inProgressTickets !== undefined || data.onHoldTickets !== undefined
+      ? (data.openTickets ?? 0) + (data.inProgressTickets ?? 0) + (data.onHoldTickets ?? 0)
+      : Object.entries(statusMap).reduce((acc, [status, count]) => {
+          if (["SUBMITTED", "UNDER_REVIEW", "APPROVED", "ASSIGNED", "IN_PROGRESS", "AWAITING_PARTS", "ESCALATED", "REOPENED"].includes(status)) {
+            return acc + count;
+          }
+          return acc;
+        }, 0);
+
+  const totalActiveAssets = data.activeAssets ?? data.totalActiveAssets ?? 0;
+  const totalRetiredAssets = data.retiredAssets ?? data.totalRetiredAssets ?? 0;
+  const totalAssetsCount = data.totalAssets ?? (totalActiveAssets + totalRetiredAssets);
+  const recentTickets = Array.isArray(data.recentTickets) ? data.recentTickets : [];
+  const recentAudits = Array.isArray(data.recentAudits) ? data.recentAudits : [];
 
   const keyStatuses: { key: string; label: string; tone: "info" | "warning" | "success" | "destructive" | "neutral" }[] = [
     { key: "SUBMITTED", label: "Submitted", tone: "info" },
@@ -136,10 +159,10 @@ export function AdminDashboard() {
             <Package className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{data.totalActiveAssets + data.totalRetiredAssets}</div>
+            <div className="text-2xl font-bold">{totalAssetsCount}</div>
             <p className="text-xs text-muted-foreground mt-1">
-              <span className="text-emerald-600 font-medium dark:text-emerald-400">{data.totalActiveAssets} active</span>
-              {data.totalRetiredAssets > 0 && <span> · {data.totalRetiredAssets} retired</span>}
+              <span className="text-emerald-600 font-medium dark:text-emerald-400">{totalActiveAssets} active</span>
+              {totalRetiredAssets > 0 && <span> · {totalRetiredAssets} retired</span>}
             </p>
           </CardContent>
         </Card>
@@ -175,7 +198,7 @@ export function AdminDashboard() {
         <CardContent>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9">
             {keyStatuses.map((s) => {
-              const count = data.ticketsByStatus[s.key] ?? 0;
+              const count = statusMap[s.key] ?? 0;
               return (
                 <div
                   key={s.key}
@@ -273,10 +296,10 @@ export function AdminDashboard() {
             </Link>
           </CardHeader>
           <CardContent className="space-y-3">
-            {data.recentTickets.length === 0 ? (
+            {recentTickets.length === 0 ? (
               <p className="text-sm text-muted-foreground py-4 text-center">No recent tickets logged.</p>
             ) : (
-              data.recentTickets.slice(0, 5).map((ticket: TicketRecord) => (
+              recentTickets.slice(0, 5).map((ticket: TicketRecord) => (
                 <Link
                   key={ticket.id}
                   href={`/app/tickets/${ticket.id}`}
@@ -314,10 +337,10 @@ export function AdminDashboard() {
             </Link>
           </CardHeader>
           <CardContent className="space-y-3">
-            {data.recentAudits.length === 0 ? (
+            {recentAudits.length === 0 ? (
               <p className="text-sm text-muted-foreground py-4 text-center">No administrative activity logged.</p>
             ) : (
-              data.recentAudits.slice(0, 5).map((audit: AuditLogRecord) => (
+              recentAudits.slice(0, 5).map((audit: AuditLogRecord) => (
                 <div
                   key={audit.id}
                   className="flex items-start justify-between rounded-lg border border-border/60 p-3"

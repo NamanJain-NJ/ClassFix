@@ -46,8 +46,12 @@ export function LoginForm({ nextPath = "/app" }: { nextPath?: string }) {
         setFormError("Sign-in is unavailable right now.");
         return;
       }
-      router.push(nextPath);
-      router.refresh();
+      if (typeof window !== "undefined") {
+        window.location.href = nextPath;
+      } else {
+        router.push(nextPath);
+        router.refresh();
+      }
     } catch {
       setFormError("Could not reach the ClassFix API.");
     }

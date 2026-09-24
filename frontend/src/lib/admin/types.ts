@@ -47,14 +47,28 @@ export type ClassroomAssetRecord = {
 
 export type AdminOverviewData = {
   totalUsers: number;
+  crUsers?: number;
+  workerUsers?: number;
+  adminUsers?: number;
   activeUsers: number;
   disabledUsers: number;
   totalClassrooms: number;
-  totalActiveAssets: number;
-  totalRetiredAssets: number;
-  ticketsByStatus: Record<string, number>;
-  recentAudits: AuditLogRecord[];
-  recentTickets: TicketRecord[];
+  activeClassrooms?: number;
+  totalAssets?: number;
+  activeAssets?: number;
+  retiredAssets?: number;
+  totalActiveAssets?: number;
+  totalRetiredAssets?: number;
+  totalTickets?: number;
+  openTickets?: number;
+  inProgressTickets?: number;
+  onHoldTickets?: number;
+  resolvedTickets?: number;
+  closedTickets?: number;
+  quickFixTickets?: number;
+  ticketsByStatus?: Record<string, number>;
+  recentAudits?: AuditLogRecord[];
+  recentTickets?: TicketRecord[];
 };
 
 export type CreateUserPayload = {

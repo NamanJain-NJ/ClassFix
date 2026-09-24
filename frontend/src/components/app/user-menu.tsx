@@ -20,8 +20,12 @@ export function UserMenu({ session }: { session: SessionUser }) {
   async function signOut() {
     await ensureCsrfCookie();
     await apiFetch("/api/auth/logout", { method: "POST" });
-    router.push("/access");
-    router.refresh();
+    if (typeof window !== "undefined") {
+      window.location.href = "/access";
+    } else {
+      router.push("/access");
+      router.refresh();
+    }
   }
 
   return (

@@ -44,6 +44,10 @@ export function CrDashboard() {
     return <LoadingState label="Loading your classroom overview" />;
   }
 
+  const classrooms = Array.isArray(data.classrooms) ? data.classrooms : [];
+  const summary: Record<string, number> = data.summary || {};
+  const recentUpdates = Array.isArray(data.recentUpdates) ? data.recentUpdates : [];
+
   return (
     <div className="space-y-8">
       <div className="flex flex-col gap-3 sm:flex-row">
@@ -62,14 +66,14 @@ export function CrDashboard() {
         <h2 id="classroom-heading" className="font-heading text-heading font-semibold">
           Your classroom
         </h2>
-        {data.classrooms.length === 0 ? (
+        {classrooms.length === 0 ? (
           <EmptyState
             title="No classroom assigned"
             description="Once an administrator assigns you to a room, it will show up here with the section and department."
           />
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
-            {data.classrooms.map((room) => (
+            {classrooms.map((room) => (
               <li key={room.id}>
                 <Card>
                   <CardHeader>
@@ -108,7 +112,7 @@ export function CrDashboard() {
             <Card key={bucket.key} size="sm">
               <CardHeader>
                 <CardDescription>{bucket.label}</CardDescription>
-                <CardTitle className="text-2xl">{data.summary[bucket.key]}</CardTitle>
+                <CardTitle className="text-2xl">{summary[bucket.key] ?? 0}</CardTitle>
               </CardHeader>
             </Card>
           ))}
@@ -119,7 +123,7 @@ export function CrDashboard() {
         <h2 id="updates-heading" className="font-heading text-heading font-semibold">
           Recent maintenance updates
         </h2>
-        {data.recentUpdates.length === 0 ? (
+        {recentUpdates.length === 0 ? (
           <EmptyState
             title="No updates yet"
             description="When someone works on your reports, the latest notes will appear here."
@@ -131,7 +135,7 @@ export function CrDashboard() {
           />
         ) : (
           <ul className="space-y-2">
-            {data.recentUpdates.map((update) => (
+            {recentUpdates.map((update) => (
               <li key={`${update.ticketId}-${update.createdAt}`}>
                 <Link
                   href={`/app/tickets/${update.ticketId}`}
