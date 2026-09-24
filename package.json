@@ -1,0 +1,12 @@
+{
+  "name": "classfix-root",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ClassFix - Classroom Maintenance and Asset Management System",
+  "scripts": {
+    "dev": "./start.sh",
+    "start": "./start.sh",
+    "frontend": "npm --prefix frontend run dev",
+    "backend": "cd backend && export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-26.jdk/Contents/Home && SPRING_PROFILES_ACTIVE=local CLASSFIX_DEV_SEED_PASSWORD=ClassFixDevOnly1 CLASSFIX_BOOTSTRAP_ADMIN_EMAIL=admin@classfix.local CLASSFIX_BOOTSTRAP_ADMIN_PASSWORD=ClassFixAdmin123! CLASSFIX_BOOTSTRAP_ADMIN_NAME=\"System Administrator\" ./mvnw spring-boot:run"
+  }
+}
