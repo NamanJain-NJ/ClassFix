@@ -5,6 +5,7 @@ import {
   AlertCircle,
   KeyRound,
   MoreHorizontal,
+  Pencil,
   Plus,
   RotateCcw,
   Search,
@@ -17,6 +18,7 @@ import {
   UserX,
   Wrench,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -305,30 +307,16 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
 
   return (
     <div className="space-y-6" data-testid="admin-user-management-panel">
-      {/* Collegiate Operations Banner */}
-      <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-r from-card via-card to-primary/5 p-6 shadow-xs">
-        <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary shadow-xs mb-2">
-          <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>CAMPUS ACCESS &amp; DIRECTORY · ACCOUNT ADMINISTRATION</span>
-        </div>
-        <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-          Authorized Campus User Directory
-        </h1>
-        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-          Provision institutional accounts, manage CR classroom assignments, inspect technician workloads, and rotate security credentials.
-        </p>
-      </div>
-
       {/* Header and Controls */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        {/* Role Tabs */}
-        <div className="flex flex-wrap gap-1 rounded-lg border border-border/80 bg-muted/50 p-1 shadow-2xs">
+        {/* Role Tabs - Standardized Segmented Control */}
+        <div className="inline-flex items-center gap-1 rounded-lg border border-border/80 bg-muted/50 p-1">
           <Button
             type="button"
             size="sm"
             variant={selectedRole === "ALL" ? "default" : "ghost"}
             onClick={() => setSelectedRole("ALL")}
-            className="text-xs h-8 font-medium"
+            className={cn("text-xs h-8 font-medium", selectedRole === "ALL" && "font-semibold shadow-xs")}
           >
             All Accounts
           </Button>
@@ -337,7 +325,7 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
             size="sm"
             variant={selectedRole === "CR" ? "default" : "ghost"}
             onClick={() => setSelectedRole("CR")}
-            className="text-xs h-8 font-medium"
+            className={cn("text-xs h-8 font-medium", selectedRole === "CR" && "font-semibold shadow-xs")}
           >
             Class Reps (CR)
           </Button>
@@ -346,7 +334,7 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
             size="sm"
             variant={selectedRole === "MAINTENANCE_WORKER" ? "default" : "ghost"}
             onClick={() => setSelectedRole("MAINTENANCE_WORKER")}
-            className="text-xs h-8 font-medium"
+            className={cn("text-xs h-8 font-medium", selectedRole === "MAINTENANCE_WORKER" && "font-semibold shadow-xs")}
           >
             Maintenance Staff
           </Button>
@@ -355,7 +343,7 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
             size="sm"
             variant={selectedRole === "ADMIN" ? "default" : "ghost"}
             onClick={() => setSelectedRole("ADMIN")}
-            className="text-xs h-8 font-medium"
+            className={cn("text-xs h-8 font-medium", selectedRole === "ADMIN" && "font-semibold shadow-xs")}
           >
             Admins
           </Button>
@@ -368,14 +356,14 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
             setCreateError(null);
             setIsCreateOpen(true);
           }}
-          className="gap-1.5 shrink-0 shadow-xs font-semibold"
+          className="gap-1.5 shrink-0 h-9"
         >
           <UserPlus className="h-4 w-4" />
           Create User
         </Button>
       </div>
 
-      {/* Filter and Search Bar */}
+      {/* Filter and Search Bar - Perfectly Aligned */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -389,12 +377,12 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">Status:</span>
+          <span className="text-xs font-medium text-muted-foreground">Status:</span>
           <select
             value={selectedStatus}
             aria-label="Filter users by status"
             onChange={(e) => setSelectedStatus(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
+            className="h-9 rounded-md border border-input bg-card px-3 py-1 text-xs text-foreground shadow-xs transition-all outline-none hover:border-foreground/30 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
           >
             <option value="ALL">All Statuses</option>
             <option value="ACTIVE">Active Only</option>
@@ -404,7 +392,7 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
       </div>
 
       {/* Users Table */}
-      <div className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
+      <div className="rounded-lg border border-border/80 bg-card overflow-hidden shadow-xs">
         <Table>
           <TableHeader>
             <TableRow>
@@ -512,45 +500,57 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
                       <div className="flex items-center justify-end gap-1.5">
                         <Button
                           type="button"
-                          variant="ghost"
+                          variant="outline"
                           size="sm"
                           onClick={() => openEditModal(user)}
-                          className="h-8 text-xs"
+                          className="h-7.5 px-2.5 text-xs font-medium border-border/80 hover:bg-muted text-foreground gap-1.5"
                         >
-                          Edit
+                          <Pencil className="h-3 w-3 text-muted-foreground" />
+                          <span>Edit</span>
                         </Button>
 
                         <Button
                           type="button"
-                          variant="ghost"
+                          variant="outline"
                           size="sm"
                           onClick={() => {
                             setResetTargetUser(user);
                             setNewPassword("");
                             setResetError(null);
                           }}
-                          className="h-8 text-xs gap-1"
+                          className="h-7.5 px-2.5 text-xs font-medium border-border/80 hover:bg-muted text-muted-foreground hover:text-foreground gap-1.5"
                           title="Reset Password"
                         >
-                          <KeyRound className="h-3.5 w-3.5" />
+                          <KeyRound className="h-3 w-3" />
                           <span className="hidden md:inline">Reset</span>
                         </Button>
 
                         <Button
                           type="button"
-                          variant="ghost"
+                          variant="outline"
                           size="sm"
                           onClick={() => {
                             setStatusTargetUser(user);
                             setStatusError(null);
                           }}
-                          className={`h-8 text-xs ${
+                          className={cn(
+                            "h-7.5 px-2.5 text-xs font-medium gap-1.5",
                             user.status === "ACTIVE"
-                              ? "text-destructive hover:bg-destructive/10 hover:text-destructive"
-                              : "text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700"
-                          }`}
+                              ? "border-destructive/30 text-destructive hover:bg-destructive/10 hover:border-destructive"
+                              : "border-emerald-500/30 text-emerald-600 hover:bg-emerald-50 hover:border-emerald-500 dark:hover:bg-emerald-950/40 dark:text-emerald-400"
+                          )}
                         >
-                          {user.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                          {user.status === "ACTIVE" ? (
+                            <>
+                              <UserX className="h-3 w-3" />
+                              <span>Deactivate</span>
+                            </>
+                          ) : (
+                            <>
+                              <UserCheck className="h-3 w-3" />
+                              <span>Activate</span>
+                            </>
+                          )}
                         </Button>
                       </div>
                     </TableCell>

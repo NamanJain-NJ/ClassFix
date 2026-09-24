@@ -65,13 +65,13 @@
   --color-status-cancelled-foreground: var(--status-cancelled-foreground);
   --color-status-closed: var(--status-closed);
   --color-status-closed-foreground: var(--status-closed-foreground);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: calc(var(--radius) * 1.25);
+  --radius-2xl: calc(var(--radius) * 1.5);
+  --radius-3xl: calc(var(--radius) * 2.0);
+  --radius-4xl: calc(var(--radius) * 2.5);
   --shadow-xs: var(--shadow-xs);
   --shadow-sm: var(--shadow-sm);
   --shadow-md: var(--shadow-md);
@@ -105,7 +105,7 @@
   --chart-3: oklch(0.68 0.16 75);
   --chart-4: oklch(0.52 0.19 25);
   --chart-5: oklch(0.44 0.06 255);
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   --sidebar: oklch(0.17 0.045 255);
   --sidebar-foreground: oklch(0.95 0.01 245);
   --sidebar-primary: oklch(0.72 0.16 75);

@@ -316,22 +316,7 @@ export function WorkerDashboard() {
       : historyTickets;
 
   return (
-    <div className="space-y-8">
-      {/* Collegiate Field Operations Banner */}
-      <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-r from-card via-card to-primary/5 p-6 shadow-xs sm:p-8">
-        <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary shadow-xs mb-3">
-          <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>CAMPUS FACILITIES &amp; FIELD OPERATIONS · MAINTENANCE TECHNICIAN</span>
-        </div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-          Technician Field Operations &amp; Task Dispatch
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-          Claim unassigned work orders, fast-track QuickFix classroom requests, track equipment repair progress,
-          and record resolution documentation.
-        </p>
-      </div>
-
+    <div className="space-y-6">
       {/* Metrics Summary Row */}
       <section aria-label="Maintenance Metrics Overview">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -339,19 +324,17 @@ export function WorkerDashboard() {
           <button
             type="button"
             onClick={() => setActiveTab("active")}
-            className={`group flex flex-col items-start rounded-xl border p-4 text-left transition-all duration-200 ${
+            className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
               activeTab === "active"
-                ? "border-primary bg-primary/10 ring-2 ring-primary/20 shadow-xs"
-                : "border-border/80 bg-card hover:border-primary/40 hover:bg-muted/40 hover:shadow-2xs"
+                ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
+                : "border-border bg-card hover:border-border/80 hover:bg-muted/40"
             }`}
           >
             <div className="flex w-full items-center justify-between text-muted-foreground">
               <span className="text-xs font-semibold uppercase tracking-wider">Active Work</span>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <Wrench className="h-4 w-4" />
-              </div>
+              <Wrench className="h-4 w-4 text-primary" />
             </div>
-            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground group-hover:text-primary transition-colors">
+            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground">
               {summary.assigned + summary.inProgress}
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -363,19 +346,17 @@ export function WorkerDashboard() {
           <button
             type="button"
             onClick={() => setActiveTab("quickfix")}
-            className={`group flex flex-col items-start rounded-xl border p-4 text-left transition-all duration-200 ${
+            className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
               activeTab === "quickfix"
-                ? "border-amber-500/80 bg-amber-500/10 ring-2 ring-amber-500/20 shadow-xs"
-                : "border-border/80 bg-card hover:border-amber-500/40 hover:bg-muted/40 hover:shadow-2xs"
+                ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
+                : "border-border bg-card hover:border-border/80 hover:bg-muted/40"
             }`}
           >
             <div className="flex w-full items-center justify-between text-muted-foreground">
               <span className="text-xs font-semibold uppercase tracking-wider">QuickFix</span>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                <QrCode className="h-4 w-4" />
-              </div>
+              <QrCode className="h-4 w-4 text-amber-500" />
             </div>
-            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground">
               {summary.quickFixCount}
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground">Rapid-response queue</p>
@@ -385,19 +366,17 @@ export function WorkerDashboard() {
           <button
             type="button"
             onClick={() => setActiveTab("on_hold")}
-            className={`group flex flex-col items-start rounded-xl border p-4 text-left transition-all duration-200 ${
+            className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
               activeTab === "on_hold"
-                ? "border-orange-500/80 bg-orange-500/10 ring-2 ring-orange-500/20 shadow-xs"
-                : "border-border/80 bg-card hover:border-orange-500/40 hover:bg-muted/40 hover:shadow-2xs"
+                ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
+                : "border-border bg-card hover:border-border/80 hover:bg-muted/40"
             }`}
           >
             <div className="flex w-full items-center justify-between text-muted-foreground">
               <span className="text-xs font-semibold uppercase tracking-wider">On Hold</span>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500/10 text-orange-600 dark:text-orange-400">
-                <PauseCircle className="h-4 w-4" />
-              </div>
+              <PauseCircle className="h-4 w-4 text-orange-500" />
             </div>
-            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
+            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground">
               {summary.awaitingParts + summary.escalated}
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -409,19 +388,17 @@ export function WorkerDashboard() {
           <button
             type="button"
             onClick={() => setActiveTab("available")}
-            className={`group flex flex-col items-start rounded-xl border p-4 text-left transition-all duration-200 ${
+            className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
               activeTab === "available"
-                ? "border-emerald-500/80 bg-emerald-500/10 ring-2 ring-emerald-500/20 shadow-xs"
-                : "border-border/80 bg-card hover:border-emerald-500/40 hover:bg-muted/40 hover:shadow-2xs"
+                ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
+                : "border-border bg-card hover:border-border/80 hover:bg-muted/40"
             }`}
           >
             <div className="flex w-full items-center justify-between text-muted-foreground">
               <span className="text-xs font-semibold uppercase tracking-wider">Claimable</span>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                <Sparkles className="h-4 w-4" />
-              </div>
+              <Sparkles className="h-4 w-4 text-emerald-500" />
             </div>
-            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground">
               {summary.availableToClaim}
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground">Ready to be picked up</p>
@@ -431,19 +408,17 @@ export function WorkerDashboard() {
           <button
             type="button"
             onClick={() => setActiveTab("history")}
-            className={`group col-span-2 sm:col-span-1 flex flex-col items-start rounded-xl border p-4 text-left transition-all duration-200 ${
+            className={`col-span-2 sm:col-span-1 flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
               activeTab === "history"
-                ? "border-blue-500/80 bg-blue-500/10 ring-2 ring-blue-500/20 shadow-xs"
-                : "border-border/80 bg-card hover:border-blue-500/40 hover:bg-muted/40 hover:shadow-2xs"
+                ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
+                : "border-border bg-card hover:border-border/80 hover:bg-muted/40"
             }`}
           >
             <div className="flex w-full items-center justify-between text-muted-foreground">
               <span className="text-xs font-semibold uppercase tracking-wider">Resolved</span>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                <CheckCircle2 className="h-4 w-4" />
-              </div>
+              <CheckCircle2 className="h-4 w-4 text-blue-500" />
             </div>
-            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground">
               {summary.resolved}
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground">Completed repairs</p>
