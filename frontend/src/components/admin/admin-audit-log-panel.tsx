@@ -142,7 +142,7 @@ export function AdminAuditLogPanel() {
             value={actionFilter}
             aria-label="Filter audit logs by action"
             onChange={(e) => handleActionChange(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
+            className="h-9 rounded-md border border-input bg-card px-3 py-1 text-xs text-foreground shadow-xs transition-all outline-none hover:border-foreground/30 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
           >
             {AUDIT_ACTIONS.map((action) => (
               <option key={action.value} value={action.value}>
@@ -165,7 +165,7 @@ export function AdminAuditLogPanel() {
       </div>
 
       {/* Audit Log Table */}
-      <div className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
+      <div className="rounded-lg border border-border/80 bg-card overflow-hidden shadow-xs">
         <Table>
           <TableHeader>
             <TableRow>

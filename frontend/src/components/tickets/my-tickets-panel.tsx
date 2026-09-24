@@ -51,7 +51,7 @@ export function MyTicketsPanel() {
         <li key={ticket.id}>
           <Link
             href={`/app/tickets/${ticket.id}`}
-            className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-col gap-2 rounded-lg border border-border/80 bg-card p-4 shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="space-y-1">
               <p className="font-medium">

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import {
   Sheet,
   SheetContent,
@@ -245,26 +246,28 @@ export function NotificationCenter() {
             )}
           </div>
 
-          {/* Filter Tabs */}
-          <div className="flex items-center gap-1 pt-2">
-            <Button
-              type="button"
-              variant={filter === "all" ? "secondary" : "ghost"}
-              size="sm"
-              className="h-7 text-xs px-2.5 rounded-full"
-              onClick={() => setFilter("all")}
-            >
-              All ({notifications.length})
-            </Button>
-            <Button
-              type="button"
-              variant={filter === "unread" ? "secondary" : "ghost"}
-              size="sm"
-              className="h-7 text-xs px-2.5 rounded-full"
-              onClick={() => setFilter("unread")}
-            >
-              Unread ({unreadCount})
-            </Button>
+          {/* Filter Tabs - Standardized Segmented Control */}
+          <div className="inline-flex items-center gap-1 pt-2">
+            <div className="inline-flex items-center gap-1 rounded-lg border border-border/80 bg-muted/50 p-1">
+              <Button
+                type="button"
+                variant={filter === "all" ? "default" : "ghost"}
+                size="sm"
+                className={cn("h-7 text-xs px-2.5 rounded-md font-medium", filter === "all" && "font-semibold shadow-xs")}
+                onClick={() => setFilter("all")}
+              >
+                All ({notifications.length})
+              </Button>
+              <Button
+                type="button"
+                variant={filter === "unread" ? "default" : "ghost"}
+                size="sm"
+                className={cn("h-7 text-xs px-2.5 rounded-md font-medium", filter === "unread" && "font-semibold shadow-xs")}
+                onClick={() => setFilter("unread")}
+              >
+                Unread ({unreadCount})
+              </Button>
+            </div>
           </div>
         </SheetHeader>
 

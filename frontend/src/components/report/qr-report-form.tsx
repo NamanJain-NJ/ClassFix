@@ -69,7 +69,7 @@ export function QrReportForm({ token }: { token: string }) {
   }
   if (done) {
     return (
-      <p className="rounded-xl border border-border bg-card p-4 text-body">
+      <p className="rounded-lg border border-border/80 bg-card p-4.5 text-body shadow-xs">
         The report for {classroom.code} was submitted. The classroom on this page stayed locked to the QR you scanned.
       </p>
     );

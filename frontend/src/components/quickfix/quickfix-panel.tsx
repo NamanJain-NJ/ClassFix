@@ -19,7 +19,9 @@ import {
   UserCheck,
   Wrench,
   XCircle,
+  ClipboardList,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -325,10 +327,10 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
   return (
     <div className="space-y-6">
       {/* Top Header Card */}
-      <div className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/10 via-primary/5 to-transparent p-5">
+      <div className="rounded-lg border border-border/80 bg-card p-5 shadow-xs">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 rounded-full bg-primary/15 px-3 py-0.5 text-xs font-semibold text-primary">
+            <div className="inline-flex items-center gap-2 rounded-md bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
               <Sparkles className="h-3.5 w-3.5" />
               QuickFix Rapid Response
             </div>
@@ -346,29 +348,31 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
               size="sm"
               onClick={() => void loadRequests()}
               disabled={loading}
-              className="gap-1.5 text-xs"
+              className="gap-1.5 text-xs h-8"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
               Refresh
             </Button>
 
             {userRole === "CR" && (
-              <div className="flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
+              <div className="inline-flex items-center gap-1 rounded-lg border border-border/80 bg-muted/50 p-1 text-xs">
                 <button
                   type="button"
                   onClick={() => setCrTab("requests")}
-                  className={`rounded-md px-3 py-1 font-medium transition-colors ${
-                    crTab === "requests" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                  }`}
+                  className={cn(
+                    "rounded-md px-3 py-1.5 font-medium transition-all",
+                    crTab === "requests" ? "bg-card text-foreground shadow-xs font-semibold" : "text-muted-foreground hover:text-foreground hover:bg-muted/80"
+                  )}
                 >
                   My Requests ({requests.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setCrTab("new")}
-                  className={`rounded-md px-3 py-1 font-medium transition-colors ${
-                    crTab === "new" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                  }`}
+                  className={cn(
+                    "rounded-md px-3 py-1.5 font-medium transition-all",
+                    crTab === "new" ? "bg-card text-foreground shadow-xs font-semibold" : "text-muted-foreground hover:text-foreground hover:bg-muted/80"
+                  )}
                 >
                   Submit QuickFix
                 </button>
@@ -381,7 +385,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
       {/* CR: New QuickFix Tab */}
       {userRole === "CR" && crTab === "new" && (
         <div className="space-y-4">
-          <div className="rounded-lg border border-border bg-card p-4">
+          <div className="rounded-lg border border-border/80 bg-card p-4 shadow-xs">
             <h3 className="font-heading text-sm font-semibold text-foreground">
               Submit a QuickFix Ticket
             </h3>
@@ -393,10 +397,10 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
         </div>
       )}
 
-      {/* Staff & Admin Filters */}
+      {/* Staff & Admin Filters - Standardized Segmented Control */}
       {userRole !== "CR" && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-          <span className="text-xs font-semibold text-muted-foreground mr-1 flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/80 bg-muted/50 p-1.5">
+          <span className="text-xs font-semibold text-muted-foreground px-2 flex items-center gap-1">
             <Filter className="h-3 w-3" /> Queue:
           </span>
           {[
@@ -411,19 +415,21 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
               key={tab.id}
               type="button"
               onClick={() => setStatusFilter(tab.id)}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all",
                 statusFilter === tab.id
-                  ? "bg-primary text-primary-foreground font-semibold shadow-sm"
-                  : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
-              }`}
+                  ? "bg-card text-foreground font-semibold shadow-xs border border-border/60"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/80"
+              )}
             >
               <span>{tab.label}</span>
               <span
-                className={`rounded-full px-1.5 py-0.2 text-[10px] ${
+                className={cn(
+                  "rounded-full px-1.5 py-0.2 text-[10px] font-semibold",
                   statusFilter === tab.id
-                    ? "bg-primary-foreground/20 text-primary-foreground"
-                    : "bg-muted-foreground/20 text-foreground"
-                }`}
+                    ? "bg-primary/10 text-primary"
+                    : "bg-muted text-muted-foreground"
+                )}
               >
                 {tab.count}
               </span>
@@ -453,6 +459,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
                     ? "No QuickFix requests have been submitted yet."
                     : `There are currently no QuickFix requests in the '${statusFilter}' status.`
               }
+              icon={<ClipboardList className="h-6 w-6" />}
               action={
                 userRole === "CR" ? (
                   <Button size="sm" onClick={() => setCrTab("new")} className="gap-1.5">
@@ -728,7 +735,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
       {/* Review Modal (Staff / Admin) */}
       {reviewItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-xl space-y-4">
+          <div className="w-full max-w-lg rounded-lg border border-border/80 bg-card p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-heading text-lg font-semibold text-foreground">
                 Review QuickFix Request #{reviewItem.id}
@@ -857,7 +864,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
       {/* Resolve Modal (Worker) */}
       {resolveItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-xl space-y-4">
+          <div className="w-full max-w-lg rounded-lg border border-border/80 bg-card p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-heading text-lg font-semibold text-foreground">
                 Submit Resolution for QF #{resolveItem.id}
@@ -915,7 +922,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
       {/* Verify Modal (CR) */}
       {verifyItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-xl space-y-4">
+          <div className="w-full max-w-lg rounded-lg border border-border/80 bg-card p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-heading text-lg font-semibold text-foreground">
                 Verify QuickFix Resolution #{verifyItem.id}

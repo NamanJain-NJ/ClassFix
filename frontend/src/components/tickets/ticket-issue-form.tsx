@@ -209,7 +209,7 @@ export function TicketIssueForm({
     <>
       <form className="max-w-2xl space-y-6" onSubmit={onSubmit}>
         {/* Academic Location & Context Block */}
-        <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4">
+        <div className="rounded-lg border border-border/80 bg-card p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-semibold text-foreground">Classroom & Academic Location</h3>
             <Badge variant="outline" className="text-xs">Required</Badge>
@@ -268,7 +268,7 @@ export function TicketIssueForm({
         </div>
 
         {/* Issue Details Block */}
-        <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-5">
+        <div className="rounded-lg border border-border/80 bg-card p-5 shadow-xs space-y-5">
           <h3 className="text-base font-semibold text-foreground">Issue Details</h3>
 
           {/* QuickFix Channel Option */}

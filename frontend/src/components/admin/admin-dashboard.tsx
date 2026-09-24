@@ -215,11 +215,11 @@ export function AdminDashboard() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Link
           href="/app/users"
-          className="group flex flex-col justify-between rounded-xl border border-border bg-card p-4 transition-all hover:border-primary/50 hover:shadow-sm"
+          className="group flex flex-col justify-between rounded-lg border border-border/80 bg-card p-4.5 shadow-xs transition-all hover:border-primary/50 hover:shadow-sm"
         >
           <div className="space-y-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-              <Users className="h-5 w-5" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+              <Users className="h-4.5 w-4.5" />
             </div>
             <h3 className="font-semibold text-sm group-hover:text-primary transition-colors">User Management</h3>
             <p className="text-xs text-muted-foreground">Manage campus accounts, CR classroom roles, and staff credentials.</p>
@@ -231,11 +231,11 @@ export function AdminDashboard() {
 
         <Link
           href="/app/classrooms"
-          className="group flex flex-col justify-between rounded-xl border border-border bg-card p-4 transition-all hover:border-primary/50 hover:shadow-sm"
+          className="group flex flex-col justify-between rounded-lg border border-border/80 bg-card p-4.5 shadow-xs transition-all hover:border-primary/50 hover:shadow-sm"
         >
           <div className="space-y-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-              <Building2 className="h-5 w-5" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+              <Building2 className="h-4.5 w-4.5" />
             </div>
             <h3 className="font-semibold text-sm group-hover:text-primary transition-colors">Classrooms & Sections</h3>
             <p className="text-xs text-muted-foreground">Manage learning spaces, room codes, QR tokens, and section mappings.</p>
@@ -247,11 +247,11 @@ export function AdminDashboard() {
 
         <Link
           href="/app/assets"
-          className="group flex flex-col justify-between rounded-xl border border-border bg-card p-4 transition-all hover:border-primary/50 hover:shadow-sm"
+          className="group flex flex-col justify-between rounded-lg border border-border/80 bg-card p-4.5 shadow-xs transition-all hover:border-primary/50 hover:shadow-sm"
         >
           <div className="space-y-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-              <Package className="h-5 w-5" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+              <Package className="h-4.5 w-4.5" />
             </div>
             <h3 className="font-semibold text-sm group-hover:text-primary transition-colors">Asset Inventory</h3>
             <p className="text-xs text-muted-foreground">Track campus electricals, AV equipment, ACs, and maintenance status.</p>
@@ -263,11 +263,11 @@ export function AdminDashboard() {
 
         <Link
           href="/app/audit"
-          className="group flex flex-col justify-between rounded-xl border border-border bg-card p-4 transition-all hover:border-primary/50 hover:shadow-sm"
+          className="group flex flex-col justify-between rounded-lg border border-border/80 bg-card p-4.5 shadow-xs transition-all hover:border-primary/50 hover:shadow-sm"
         >
           <div className="space-y-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-              <ScrollText className="h-5 w-5" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+              <ScrollText className="h-4.5 w-4.5" />
             </div>
             <h3 className="font-semibold text-sm group-hover:text-primary transition-colors">Security Audit Log</h3>
             <p className="text-xs text-muted-foreground">Inspect immutable audit trail of account edits, transitions, and resets.</p>

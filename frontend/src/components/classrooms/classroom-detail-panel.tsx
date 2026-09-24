@@ -77,7 +77,7 @@ export function ClassroomDetailPanel({ classroomId }: { classroomId: string }) {
         </p>
       ) : null}
 
-      <section className="space-y-4 rounded-xl border border-border bg-card p-4">
+      <section className="space-y-4 rounded-lg border border-border/80 bg-card p-5 shadow-xs">
         <h2 className="font-heading text-heading font-semibold">Details</h2>
         <p className="text-sm text-muted-foreground">Room code {room.code} is the campus label, not a login secret.</p>
         <Field id="label" label="Label">
@@ -97,7 +97,7 @@ export function ClassroomDetailPanel({ classroomId }: { classroomId: string }) {
         </div>
       </section>
 
-      <section className="space-y-4 rounded-xl border border-border bg-card p-4">
+      <section className="space-y-4 rounded-lg border border-border/80 bg-card p-5 shadow-xs">
         <h2 className="font-heading text-heading font-semibold">QR code</h2>
         <p className="text-sm text-muted-foreground">
           The QR identifies this classroom. It does not sign anyone in. Only an assigned Class Representative can
@@ -127,7 +127,7 @@ export function ClassroomDetailPanel({ classroomId }: { classroomId: string }) {
         </div>
       </section>
 
-      <section className="space-y-4 rounded-xl border border-border bg-card p-4">
+      <section className="space-y-4 rounded-lg border border-border/80 bg-card p-5 shadow-xs">
         <h2 className="font-heading text-heading font-semibold">Section assignment</h2>
         <p className="text-sm text-muted-foreground">
           Current:{" "}
@@ -138,7 +138,7 @@ export function ClassroomDetailPanel({ classroomId }: { classroomId: string }) {
         <Field id="section" label="Section">
           <select
             id="section"
-            className="h-8 rounded-lg border border-input bg-background px-2 text-sm"
+            className="h-9 rounded-md border border-input bg-background px-3 text-sm focus:ring-2 focus:ring-primary/20 outline-none"
             value={sectionId}
             onChange={(event) => setSectionId(event.target.value)}
           >
@@ -161,7 +161,7 @@ export function ClassroomDetailPanel({ classroomId }: { classroomId: string }) {
         </Button>
       </section>
 
-      <section className="space-y-4 rounded-xl border border-border bg-card p-4">
+      <section className="space-y-4 rounded-lg border border-border/80 bg-card p-5 shadow-xs">
         <h2 className="font-heading text-heading font-semibold">Authorized CRs</h2>
         <ul className="space-y-2 text-sm">
           {room.classRepresentatives.length === 0 ? (
@@ -187,7 +187,7 @@ export function ClassroomDetailPanel({ classroomId }: { classroomId: string }) {
         <Field id="cr" label="Assign CR">
           <select
             id="cr"
-            className="h-8 rounded-lg border border-input bg-background px-2 text-sm"
+            className="h-9 rounded-md border border-input bg-background px-3 text-sm focus:ring-2 focus:ring-primary/20 outline-none"
             value={crId}
             onChange={(event) => setCrId(event.target.value)}
           >
@@ -208,7 +208,7 @@ export function ClassroomDetailPanel({ classroomId }: { classroomId: string }) {
         </Button>
       </section>
 
-      <section className="space-y-4 rounded-xl border border-border bg-card p-4">
+      <section className="space-y-4 rounded-lg border border-border/80 bg-card p-5 shadow-xs">
         <h2 className="font-heading text-heading font-semibold">Assets</h2>
         <ul className="space-y-1 text-sm">
           {room.assets.length === 0 ? (

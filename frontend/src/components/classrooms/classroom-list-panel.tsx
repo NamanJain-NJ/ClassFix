@@ -61,7 +61,7 @@ export function ClassroomListPanel() {
 
   return (
     <div className="space-y-8">
-      <form className="max-w-lg space-y-4 rounded-xl border border-border bg-card p-4" onSubmit={(event) => void onCreate(event)}>
+      <form className="max-w-lg space-y-4 rounded-lg border border-border/80 bg-card p-5 shadow-xs" onSubmit={(event) => void onCreate(event)}>
         <h2 className="font-heading text-heading font-semibold">Add classroom</h2>
         <Field id="code" label="Room code">
           <Input id="code" value={code} onChange={(event) => setCode(event.target.value)} required maxLength={32} />
@@ -81,16 +81,16 @@ export function ClassroomListPanel() {
       {rooms.length === 0 ? (
         <EmptyState title="No classrooms" description="Create a classroom to assign sections and print a QR code." />
       ) : (
-        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+        <ul className="divide-y divide-border/60 rounded-lg border border-border/80 bg-card shadow-xs overflow-hidden">
           {rooms.map((room) => (
-            <li key={room.id} className="flex items-center justify-between gap-4 px-4 py-3">
+            <li key={room.id} className="flex items-center justify-between gap-4 px-4 py-3.5 hover:bg-muted/30 transition-colors">
               <div>
-                <p className="font-medium text-foreground">
+                <p className="font-medium text-foreground text-sm">
                   {room.code} · {room.label}
                 </p>
-                <p className="text-sm text-muted-foreground">{room.active ? "Active" : "Inactive"}</p>
+                <p className="text-xs text-muted-foreground">{room.active ? "Active" : "Inactive"}</p>
               </div>
-              <ButtonLink href={`/app/classrooms/${room.id}`} variant="outline">
+              <ButtonLink href={`/app/classrooms/${room.id}`} variant="outline" size="sm" className="h-8 text-xs font-medium">
                 Manage
               </ButtonLink>
             </li>

@@ -27,6 +27,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { cn } from "@/lib/utils";
 import { ConfirmationDialog } from "@/components/feedback/confirmation-dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/states";
 import { apiFetch, ensureCsrfCookie } from "@/lib/api";
@@ -324,10 +325,10 @@ export function WorkerDashboard() {
           <button
             type="button"
             onClick={() => setActiveTab("active")}
-            className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
+            className={`flex flex-col items-start rounded-lg border p-3.5 text-left transition-all ${
               activeTab === "active"
                 ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
-                : "border-border bg-card hover:border-border/80 hover:bg-muted/40"
+                : "border-border/80 bg-card hover:border-primary/40 hover:shadow-xs"
             }`}
           >
             <div className="flex w-full items-center justify-between text-muted-foreground">
@@ -346,10 +347,10 @@ export function WorkerDashboard() {
           <button
             type="button"
             onClick={() => setActiveTab("quickfix")}
-            className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
+            className={`flex flex-col items-start rounded-lg border p-3.5 text-left transition-all ${
               activeTab === "quickfix"
                 ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
-                : "border-border bg-card hover:border-border/80 hover:bg-muted/40"
+                : "border-border/80 bg-card hover:border-primary/40 hover:shadow-xs"
             }`}
           >
             <div className="flex w-full items-center justify-between text-muted-foreground">
@@ -366,10 +367,10 @@ export function WorkerDashboard() {
           <button
             type="button"
             onClick={() => setActiveTab("on_hold")}
-            className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
+            className={`flex flex-col items-start rounded-lg border p-3.5 text-left transition-all ${
               activeTab === "on_hold"
                 ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
-                : "border-border bg-card hover:border-border/80 hover:bg-muted/40"
+                : "border-border/80 bg-card hover:border-primary/40 hover:shadow-xs"
             }`}
           >
             <div className="flex w-full items-center justify-between text-muted-foreground">
@@ -388,10 +389,10 @@ export function WorkerDashboard() {
           <button
             type="button"
             onClick={() => setActiveTab("available")}
-            className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
+            className={`flex flex-col items-start rounded-lg border p-3.5 text-left transition-all ${
               activeTab === "available"
                 ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
-                : "border-border bg-card hover:border-border/80 hover:bg-muted/40"
+                : "border-border/80 bg-card hover:border-primary/40 hover:shadow-xs"
             }`}
           >
             <div className="flex w-full items-center justify-between text-muted-foreground">
@@ -408,10 +409,10 @@ export function WorkerDashboard() {
           <button
             type="button"
             onClick={() => setActiveTab("history")}
-            className={`col-span-2 sm:col-span-1 flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
+            className={`col-span-2 sm:col-span-1 flex flex-col items-start rounded-lg border p-3.5 text-left transition-all ${
               activeTab === "history"
                 ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
-                : "border-border bg-card hover:border-border/80 hover:bg-muted/40"
+                : "border-border/80 bg-card hover:border-primary/40 hover:shadow-xs"
             }`}
           >
             <div className="flex w-full items-center justify-between text-muted-foreground">
@@ -426,15 +427,15 @@ export function WorkerDashboard() {
         </div>
       </section>
 
-      {/* Queue Tabs Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-        <div className="flex flex-wrap gap-2">
+      {/* Queue Tabs Header - Standardized Segmented Control */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-3">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border/80 bg-muted/50 p-1">
           <Button
             type="button"
-            variant={activeTab === "active" ? "default" : "outline"}
+            variant={activeTab === "active" ? "default" : "ghost"}
             size="sm"
             onClick={() => setActiveTab("active")}
-            className="gap-1.5"
+            className={cn("gap-1.5 text-xs h-8 font-medium", activeTab === "active" && "font-semibold shadow-xs")}
           >
             <Wrench className="h-3.5 w-3.5" />
             Active Work ({activeWorkTickets.length})
@@ -442,10 +443,10 @@ export function WorkerDashboard() {
 
           <Button
             type="button"
-            variant={activeTab === "quickfix" ? "default" : "outline"}
+            variant={activeTab === "quickfix" ? "default" : "ghost"}
             size="sm"
             onClick={() => setActiveTab("quickfix")}
-            className="gap-1.5"
+            className={cn("gap-1.5 text-xs h-8 font-medium", activeTab === "quickfix" && "font-semibold shadow-xs")}
           >
             <QrCode className="h-3.5 w-3.5" />
             QuickFix ({quickFixTickets.length})
@@ -453,10 +454,10 @@ export function WorkerDashboard() {
 
           <Button
             type="button"
-            variant={activeTab === "on_hold" ? "default" : "outline"}
+            variant={activeTab === "on_hold" ? "default" : "ghost"}
             size="sm"
             onClick={() => setActiveTab("on_hold")}
-            className="gap-1.5"
+            className={cn("gap-1.5 text-xs h-8 font-medium", activeTab === "on_hold" && "font-semibold shadow-xs")}
           >
             <Clock className="h-3.5 w-3.5" />
             On Hold / Support ({onHoldTickets.length})
@@ -464,10 +465,10 @@ export function WorkerDashboard() {
 
           <Button
             type="button"
-            variant={activeTab === "available" ? "default" : "outline"}
+            variant={activeTab === "available" ? "default" : "ghost"}
             size="sm"
             onClick={() => setActiveTab("available")}
-            className="gap-1.5"
+            className={cn("gap-1.5 text-xs h-8 font-medium", activeTab === "available" && "font-semibold shadow-xs")}
           >
             <Sparkles className="h-3.5 w-3.5" />
             Available to Claim ({claimableTickets.length})
@@ -475,10 +476,10 @@ export function WorkerDashboard() {
 
           <Button
             type="button"
-            variant={activeTab === "history" ? "default" : "outline"}
+            variant={activeTab === "history" ? "default" : "ghost"}
             size="sm"
             onClick={() => setActiveTab("history")}
-            className="gap-1.5"
+            className={cn("gap-1.5 text-xs h-8 font-medium", activeTab === "history" && "font-semibold shadow-xs")}
           >
             <PackageCheck className="h-3.5 w-3.5" />
             History ({historyTickets.length})
@@ -554,7 +555,7 @@ export function WorkerDashboard() {
               return (
                 <div
                   key={ticket.id}
-                  className="rounded-xl border border-border bg-card p-4 sm:p-5 shadow-xs transition-shadow hover:shadow-sm space-y-3.5"
+                  className="rounded-lg border border-border/80 bg-card p-4 sm:p-5 shadow-xs transition-shadow hover:shadow-sm space-y-3.5"
                 >
                   {/* Ticket Header */}
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
