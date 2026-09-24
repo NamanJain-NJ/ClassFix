@@ -1,0 +1,3 @@
+ALTER TABLE notifications ADD COLUMN title VARCHAR(255) NOT NULL DEFAULT 'Notification';
+ALTER TABLE notifications ADD COLUMN message VARCHAR(4000) NOT NULL DEFAULT '';
+

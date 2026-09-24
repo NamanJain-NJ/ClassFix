@@ -1,0 +1,71 @@
+import type { TicketRecord } from "@/lib/tickets/types";
+
+export type AdminUserRole = "CR" | "MAINTENANCE_WORKER" | "ADMIN";
+export type AdminUserStatus = "ACTIVE" | "DISABLED";
+
+export type UserDetailRecord = {
+  id: string;
+  displayName: string;
+  email: string;
+  role: AdminUserRole;
+  status: AdminUserStatus;
+  assignedClassroomCodes: string[];
+  activeTicketCount: number;
+  createdAt: string;
+};
+
+export type AuditLogRecord = {
+  id: number;
+  actorId: number | null;
+  actorName: string | null;
+  actorRole: string | null;
+  action: string;
+  entityType: string;
+  entityId: string;
+  ipAddress: string | null;
+  createdAt: string;
+};
+
+export type AuditLogPage = {
+  content: AuditLogRecord[];
+  totalElements: number;
+  totalPages: number;
+  number: number;
+  size: number;
+};
+
+export type ClassroomAssetRecord = {
+  id: number;
+  classroomId: number;
+  classroomCode: string;
+  classroomLabel: string;
+  assetType: string;
+  identifier: string;
+  status: "ACTIVE" | "RETIRED";
+  createdAt: string;
+};
+
+export type AdminOverviewData = {
+  totalUsers: number;
+  activeUsers: number;
+  disabledUsers: number;
+  totalClassrooms: number;
+  totalActiveAssets: number;
+  totalRetiredAssets: number;
+  ticketsByStatus: Record<string, number>;
+  recentAudits: AuditLogRecord[];
+  recentTickets: TicketRecord[];
+};
+
+export type CreateUserPayload = {
+  email: string;
+  displayName: string;
+  role: AdminUserRole;
+  password: string;
+};
+
+export type UpdateUserPayload = {
+  displayName?: string;
+  role?: AdminUserRole;
+};
+

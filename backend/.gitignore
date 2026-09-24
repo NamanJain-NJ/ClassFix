@@ -1,0 +1,30 @@
+# Compiled
+target/
+*.class
+*.jar
+*.war
+*.log
+
+# Maven wrapper jar is downloaded locally
+.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+.factorypath
+.apt_generated
+.springBeans
+.sts4-cache
+.vscode/
+
+# OS
+.DS_Store
+
+# Env with secrets
+.env
+.env.local

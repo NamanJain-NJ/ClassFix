@@ -1,0 +1,6 @@
+CREATE TABLE classfix_schema_meta (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    schema_version VARCHAR(32) NOT NULL,
+    applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id)
+);

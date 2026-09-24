@@ -1,0 +1,47 @@
+export const designTokens = {
+  typography: {
+    fontFamily: "Source Sans 3 via --font-sans",
+    display: "var(--text-display)",
+    title: "var(--text-title)",
+    heading: "var(--text-heading)",
+    body: "var(--text-body)",
+    caption: "var(--text-caption)",
+  },
+  spacing: {
+    page: "var(--space-page)",
+    section: "var(--space-section)",
+    stack: "var(--space-stack)",
+  },
+  radius: {
+    sm: "var(--radius-sm)",
+    md: "var(--radius-md)",
+    lg: "var(--radius-lg)",
+  },
+  shadows: {
+    xs: "var(--shadow-xs)",
+    sm: "var(--shadow-sm)",
+    md: "var(--shadow-md)",
+    lg: "var(--shadow-lg)",
+  },
+  colors: [
+    "background",
+    "foreground",
+    "primary",
+    "muted-foreground",
+    "sidebar",
+    "destructive",
+    "success",
+    "warning",
+    "info",
+  ],
+  status: [
+    "OPEN",
+    "ASSIGNED",
+    "IN_PROGRESS",
+    "RESOLVED",
+    "VERIFIED",
+    "REJECTED_RESOLUTION",
+    "CANCELLED",
+    "CLOSED",
+  ],
+} as const;
