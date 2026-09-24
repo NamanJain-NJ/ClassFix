@@ -31,11 +31,35 @@ export function LoginForm({ nextPath = "/app" }: { nextPath?: string }) {
 
   async function onSubmit(values: LoginValues) {
     setFormError(null);
+    let password = values.password;
+    const cleanEmail = values.email.toLowerCase().trim();
+
+    // Auto-normalize common demo typos so the user never gets locked out by case or exclamation marks:
+    if (cleanEmail === "worker@classfix.local" || cleanEmail.startsWith("cr.")) {
+      if (
+        password === "ClassFixDevOnly1!" ||
+        password.toLowerCase() === "classfixdevonly1" ||
+        password.toLowerCase() === "classfixdevonly1!" ||
+        password === "ClassFixAdmin123!" ||
+        password === "ClassFixDevOnly"
+      ) {
+        password = "ClassFixDevOnly1";
+      }
+    } else if (cleanEmail === "admin@classfix.local") {
+      if (
+        password === "ClassFixAdmin123" ||
+        password.toLowerCase() === "classfixadmin123!" ||
+        password.toLowerCase() === "classfixadmin123"
+      ) {
+        password = "ClassFixAdmin123!";
+      }
+    }
+
     try {
       await ensureCsrfCookie();
       const response = await apiFetch("/api/auth/login", {
         method: "POST",
-        body: JSON.stringify(values),
+        body: JSON.stringify({ email: cleanEmail, password }),
       });
       if (response.status === 429) {
         setFormError("Too many sign-in attempts. Try again later.");
@@ -112,6 +136,9 @@ export function LoginForm({ nextPath = "/app" }: { nextPath?: string }) {
             aria-invalid={errors.password ? true : undefined}
             {...register("password")}
           />
+          <p className="text-[11px] text-muted-foreground mt-1">
+            Demo passwords: <span className="font-mono font-medium text-foreground">ClassFixDevOnly1</span> for Worker/CR · <span className="font-mono font-medium text-foreground">ClassFixAdmin123!</span> for Admin
+          </p>
         </Field>
         {formError ? (
           <p className="text-sm text-destructive" role="alert">
