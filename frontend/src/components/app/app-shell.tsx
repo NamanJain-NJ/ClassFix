@@ -10,6 +10,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { AppNavList } from "@/components/app/app-nav-list";
 import { AppBreadcrumbs } from "@/components/app/app-breadcrumbs";
 import { UserMenu } from "@/components/app/user-menu";
+import { NotificationCenter } from "@/components/notifications/notification-center";
 import { siteName } from "@/lib/site";
 import { ROLE_LABELS, type SessionUser } from "@/lib/auth/roles";
 import { breadcrumbsForPath, navigationForRole } from "@/lib/nav/app-nav";
@@ -64,6 +65,7 @@ export function AppShell({ session, children }: AppShellProps) {
           <div className="min-w-0 flex-1">
             <AppBreadcrumbs items={crumbs} />
           </div>
+          <NotificationCenter />
           <UserMenu session={session} />
         </header>
         <main id="main-content" className="flex-1 overflow-y-auto px-3 py-6 sm:px-6">
