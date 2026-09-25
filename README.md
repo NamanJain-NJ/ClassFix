@@ -148,3 +148,4 @@ Expected health JSON when MySQL is reachable:
 - **ADMIN** — sign in; list users and set ACTIVE/DISABLED; classroom admin APIs come later
 
 MCA First Year A–E → 205–209 is Flyway seed data (`V4`), not application logic. See [docs/SCHEMA.md](docs/SCHEMA.md).
+# ClassFix
