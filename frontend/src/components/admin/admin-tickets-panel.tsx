@@ -22,7 +22,6 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
 import {
   Modal,
   ModalContent,
@@ -198,15 +197,15 @@ export function AdminTicketsPanel() {
 
   return (
     <div className="space-y-6" data-testid="admin-tickets-panel">
-      {/* Header Tabs - Segmented Control */}
+      {/* Header Tabs */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex items-center gap-1 rounded-lg border border-border/80 bg-muted/50 p-1">
+        <div className="flex flex-wrap gap-1 rounded-lg border border-border bg-muted/40 p-1">
           <Button
             type="button"
             size="sm"
             variant={activeTab === "ALL" ? "default" : "ghost"}
             onClick={() => setActiveTab("ALL")}
-            className={cn("text-xs h-8 font-medium", activeTab === "ALL" && "font-semibold shadow-xs")}
+            className="text-xs h-8"
           >
             All Tickets
           </Button>
@@ -215,7 +214,7 @@ export function AdminTicketsPanel() {
             size="sm"
             variant={activeTab === "NEEDS_ATTENTION" ? "default" : "ghost"}
             onClick={() => setActiveTab("NEEDS_ATTENTION")}
-            className={cn("text-xs h-8 font-medium", activeTab === "NEEDS_ATTENTION" && "font-semibold shadow-xs")}
+            className="text-xs h-8"
           >
             Needs Attention
           </Button>
@@ -224,7 +223,7 @@ export function AdminTicketsPanel() {
             size="sm"
             variant={activeTab === "IN_PROGRESS" ? "default" : "ghost"}
             onClick={() => setActiveTab("IN_PROGRESS")}
-            className={cn("text-xs h-8 font-medium", activeTab === "IN_PROGRESS" && "font-semibold shadow-xs")}
+            className="text-xs h-8"
           >
             Active Repairs
           </Button>
@@ -233,7 +232,7 @@ export function AdminTicketsPanel() {
             size="sm"
             variant={activeTab === "COMPLETED" ? "default" : "ghost"}
             onClick={() => setActiveTab("COMPLETED")}
-            className={cn("text-xs h-8 font-medium", activeTab === "COMPLETED" && "font-semibold shadow-xs")}
+            className="text-xs h-8"
           >
             Resolved & Closed
           </Button>
@@ -252,7 +251,7 @@ export function AdminTicketsPanel() {
       </div>
 
       {/* Tickets Table */}
-      <div className="rounded-lg border border-border/80 bg-card overflow-hidden shadow-xs">
+      <div className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
         <Table>
           <TableHeader>
             <TableRow>
@@ -350,24 +349,23 @@ export function AdminTicketsPanel() {
                   </TableCell>
 
                   <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-1.5">
+                    <div className="flex items-center justify-end gap-1">
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="ghost"
                         size="sm"
                         onClick={() => openAssignModal(t)}
-                        className="h-7.5 px-2 text-xs font-medium border-border/80 hover:bg-muted text-foreground gap-1"
+                        className="h-7 text-xs text-muted-foreground hover:text-foreground"
                         title={t.assignedWorkerName ? "Reassign Worker" : "Assign Worker"}
                       >
-                        <Wrench className="h-3 w-3 text-muted-foreground" />
-                        <span>{t.assignedWorkerName ? "Reassign" : "Assign"}</span>
+                        {t.assignedWorkerName ? "Reassign" : "Assign"}
                       </Button>
 
                       <ButtonLink
                         variant="outline"
                         size="sm"
                         href={`/app/tickets/${t.id}`}
-                        className="h-7.5 px-2.5 text-xs font-medium border-border/80 hover:bg-muted text-primary gap-1"
+                        className="h-7 text-xs"
                       >
                         Details
                       </ButtonLink>

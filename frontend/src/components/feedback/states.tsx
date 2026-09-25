@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { ClipboardList } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -15,18 +14,16 @@ export function EmptyState({ title, description, icon, action, className }: Empt
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center text-center gap-3.5 rounded-lg border border-border/80 bg-card p-8 sm:p-12 shadow-xs",
+        "flex flex-col items-start gap-3 rounded-xl border border-dashed border-border bg-card p-6 shadow-xs",
         className,
       )}
     >
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted/80 text-muted-foreground border border-border/60 shadow-xs">
-        {icon ?? <ClipboardList className="h-6 w-6" />}
+      {icon ? <div className="text-muted-foreground">{icon}</div> : null}
+      <div className="space-y-1">
+        <h2 className="font-heading text-heading font-semibold text-foreground">{title}</h2>
+        <p className="max-w-prose text-body text-muted-foreground">{description}</p>
       </div>
-      <div className="space-y-1 max-w-md">
-        <h2 className="font-heading text-base sm:text-lg font-semibold text-foreground tracking-tight">{title}</h2>
-        <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">{description}</p>
-      </div>
-      {action ? <div className="pt-1">{action}</div> : null}
+      {action}
     </div>
   );
 }
@@ -49,7 +46,7 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className={cn("flex flex-col items-start gap-3 rounded-lg border border-destructive/30 bg-card p-6 shadow-xs", className)}
+      className={cn("flex flex-col items-start gap-3 rounded-xl border border-destructive/30 bg-card p-6", className)}
     >
       <div className="space-y-1">
         <h2 className="font-heading text-heading font-semibold text-destructive">{title}</h2>
@@ -74,7 +71,7 @@ export function LoadingState({ label = "Loading", className }: LoadingStateProps
     <div
       role="status"
       aria-live="polite"
-      className={cn("flex flex-col gap-3 rounded-lg border border-border/80 bg-card p-6 shadow-xs", className)}
+      className={cn("flex flex-col gap-3 rounded-xl border border-border bg-card p-6", className)}
     >
       <span className="sr-only">{label}</span>
       <div className="h-4 w-40 animate-pulse rounded-md bg-muted" />

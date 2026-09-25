@@ -139,7 +139,7 @@ export function CrDashboard() {
               <li key={`${update.ticketId}-${update.createdAt}`}>
                 <Link
                   href={`/app/tickets/${update.ticketId}`}
-                  className="block rounded-lg border border-border/80 bg-card p-4 shadow-xs transition-all hover:bg-muted/30 hover:border-primary/40 hover:shadow-sm"
+                  className="block rounded-xl border border-border bg-card p-4 hover:bg-muted/40"
                 >
                   <p className="text-sm font-medium text-foreground">{update.summary}</p>
                   <p className="mt-1 text-caption text-muted-foreground">{formatWhen(update.createdAt)}</p>

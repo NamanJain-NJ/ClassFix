@@ -320,7 +320,7 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
   return (
     <div className="space-y-6">
       {/* Ticket Header & Location Context Card */}
-      <div className="rounded-lg border border-border/80 bg-card p-5 shadow-xs space-y-4">
+      <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
@@ -454,7 +454,7 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
 
       {/* QuickFix Workflow Status Card */}
       {quickFix && (
-        <div className="rounded-lg border border-primary/30 bg-primary/5 p-5 shadow-xs space-y-3">
+        <div className="rounded-xl border border-primary/30 bg-primary/5 p-5 shadow-sm space-y-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-primary" />
@@ -581,7 +581,7 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
 
       {/* Upgrade to QuickFix banner for eligible Standard tickets */}
       {ticket.channel === "STANDARD" && !quickFix && !["VERIFIED", "CLOSED", "CANCELLED"].includes(ticket.status) && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-primary/30 bg-primary/5 p-4 text-xs shadow-xs">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-dashed border-primary/40 bg-primary/5 p-4 text-xs">
           <div className="space-y-0.5">
             <span className="font-semibold text-primary flex items-center gap-1.5">
               <Sparkles className="h-3.5 w-3.5" />
@@ -605,7 +605,7 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
 
       {/* Dynamic Lifecycle Workflow Actions Bar */}
       {transitions.length > 0 && (
-        <div className="rounded-lg border border-border/80 bg-card p-5 shadow-xs space-y-3">
+        <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
               <UserCheck className="h-4 w-4 text-primary" />

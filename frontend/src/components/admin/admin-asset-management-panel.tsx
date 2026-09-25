@@ -9,12 +9,10 @@ import {
   Package,
   PackageCheck,
   PackageX,
-  Pencil,
   Plus,
   RefreshCw,
   Search,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -253,12 +251,12 @@ export function AdminAssetManagementPanel() {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-muted-foreground">Status:</span>
+          <span className="text-xs text-muted-foreground">Status:</span>
           <select
             value={statusFilter}
             aria-label="Filter assets by status"
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-card px-3 py-1 text-xs text-foreground shadow-xs transition-all outline-none hover:border-foreground/30 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
+            className="h-9 rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
           >
             <option value="ALL">All Statuses</option>
             <option value="ACTIVE">Active Only</option>
@@ -268,7 +266,7 @@ export function AdminAssetManagementPanel() {
       </div>
 
       {/* Assets Table */}
-      <div className="rounded-lg border border-border/80 bg-card overflow-hidden shadow-xs">
+      <div className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
         <Table>
           <TableHeader>
             <TableRow>
@@ -326,26 +324,24 @@ export function AdminAssetManagementPanel() {
                     <div className="flex items-center justify-end gap-1.5">
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="ghost"
                         size="sm"
                         onClick={() => openEditModal(asset)}
-                        className="h-7.5 px-2.5 text-xs font-medium border-border/80 hover:bg-muted text-foreground gap-1.5"
+                        className="h-8 text-xs"
                       >
-                        <Pencil className="h-3 w-3 text-muted-foreground" />
-                        <span>Edit</span>
+                        Edit
                       </Button>
 
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="ghost"
                         size="sm"
                         onClick={() => setStatusTargetAsset(asset)}
-                        className={cn(
-                          "h-7.5 px-2.5 text-xs font-medium gap-1.5",
+                        className={`h-8 text-xs ${
                           asset.status === "ACTIVE"
-                            ? "border-destructive/30 text-destructive hover:bg-destructive/10 hover:border-destructive"
-                            : "border-emerald-500/30 text-emerald-600 hover:bg-emerald-50 hover:border-emerald-500 dark:hover:bg-emerald-950/40 dark:text-emerald-400"
-                        )}
+                            ? "text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            : "text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700"
+                        }`}
                       >
                         {asset.status === "ACTIVE" ? "Retire" : "Reactivate"}
                       </Button>

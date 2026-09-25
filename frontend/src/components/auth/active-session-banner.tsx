@@ -36,10 +36,10 @@ export function ActiveSessionBanner({ session }: { session: SessionUser }) {
     );
 
   return (
-    <div className="mb-8 rounded-lg border border-border/80 bg-card p-5 shadow-xs">
+    <div className="mb-8 rounded-xl border border-border/80 bg-card p-5 shadow-xs">
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 border border-primary/15 shadow-2xs">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 border border-primary/15 shadow-2xs">
             {roleIcon}
           </div>
           <div>
