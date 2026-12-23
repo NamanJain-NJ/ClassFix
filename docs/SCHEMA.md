@@ -26,6 +26,35 @@ This is the source of truth for the relational model. Hibernate `ddl-auto=valida
 | AuditLog | `audit_log` | Append-only operational audit. No secrets. |
 | *(uploads)* | `attachments` | Metadata only; bytes live on disk later. |
 
+## Worker directory migration
+
+V9 adds nullable `profession`, `employee_id`, `contact_number`, `maintenance_unit`, and
+`worker_availability` columns to `users`. Existing accounts keep their IDs and start
+with no recorded profession. An active worker with no saved availability is treated
+as Available. Ticket assignments continue to use `ticket_assignments`.
+
+Take a database backup and apply V9 through Flyway before deploying the application
+that reads the new fields. For an application rollback, redeploy the previous code
+with V9 still present in its Flyway migration resources. The earlier code can ignore
+the nullable columns while retaining profile data for redeployment.
+
+## Maintenance dispatch migration
+
+V10 adds `users.maintenance_coordinator` with a default of false. An administrator
+can enable it in **Workers → Edit** and manage designated coordinators in **Users**.
+The designation uses the existing maintenance
+account and ticket assignment records. Active coordinators manage workers, classrooms, and
+assets and can track tickets across campus. Coordinator accounts are excluded from
+technician rosters and assignment candidates. While a coordinator is active,
+coordinators assign both standard and QuickFix tickets to technicians.
+Administrators monitor ticket assignments, repairs, and verification through
+Ticket Oversight. Designated coordinators dispatch standard tickets and check
+completed repairs before sending them to the reporting CR. Technicians record
+repairs, and the reporting CR provides final confirmation.
+
+Apply V10 through Flyway before deploying the dispatch changes. To roll back the
+application, redeploy the previous code with V10 retained in the migration resources.
+
 ## Integrity rules
 
 - Primary keys: `BIGINT AUTO_INCREMENT` except `roles.code` (natural key matching `UserRole`).

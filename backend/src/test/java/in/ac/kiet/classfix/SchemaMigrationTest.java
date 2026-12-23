@@ -3,6 +3,7 @@ package in.ac.kiet.classfix;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import in.ac.kiet.classfix.bootstrap.LocalDevDataSeeder;
 import in.ac.kiet.classfix.domain.Asset;
 import in.ac.kiet.classfix.domain.AssetStatus;
 import in.ac.kiet.classfix.domain.Classroom;
@@ -14,6 +15,7 @@ import in.ac.kiet.classfix.domain.TicketStatus;
 import in.ac.kiet.classfix.domain.User;
 import in.ac.kiet.classfix.domain.UserRole;
 import in.ac.kiet.classfix.domain.UserStatus;
+import in.ac.kiet.classfix.domain.WorkerAvailability;
 import in.ac.kiet.classfix.repository.AssetRepository;
 import in.ac.kiet.classfix.repository.ClassroomAssignmentRepository;
 import in.ac.kiet.classfix.repository.ClassroomRepository;
@@ -23,6 +25,7 @@ import java.time.LocalDate;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -55,6 +58,39 @@ class SchemaMigrationTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private LocalDevDataSeeder localDevDataSeeder;
+
+    @Test
+    void demoWorkerProfilesCoverAssetTradesAndPreserveExistingEdits() {
+        var demoWorkers = userRepository.findAll().stream()
+                .filter(user -> user.getEmail().startsWith("worker."))
+                .toList();
+
+        assertThat(demoWorkers).hasSize(10)
+                .allSatisfy(worker -> {
+                    assertThat(worker.getRole()).isEqualTo(UserRole.MAINTENANCE_WORKER);
+                    assertThat(worker.getStatus()).isEqualTo(UserStatus.ACTIVE);
+                    assertThat(worker.getEmployeeId()).startsWith("DEMO-MW-");
+                    assertThat(worker.getContactNumber()).startsWith("202-555-01");
+                    assertThat(worker.getMaintenanceUnit()).isNotBlank();
+                });
+        assertThat(demoWorkers).extracting(User::getProfession).contains(
+                "Electrician", "AC / HVAC Technician", "Smart Board Technician", "Projector Technician",
+                "Carpenter", "Furniture Repair Technician", "IT / Network Technician", "Plumber",
+                "General Maintenance Worker");
+        assertThat(demoWorkers).extracting(User::getWorkerAvailability).contains(
+                WorkerAvailability.AVAILABLE, WorkerAvailability.BUSY, WorkerAvailability.UNAVAILABLE);
+
+        User electrician = userRepository.findByEmailIgnoreCase("worker.electrical@classfix.local").orElseThrow();
+        electrician.setWorkerAvailability(WorkerAvailability.BUSY);
+        long accountCount = userRepository.count();
+        localDevDataSeeder.run(new DefaultApplicationArguments());
+        assertThat(userRepository.count()).isEqualTo(accountCount);
+        assertThat(userRepository.findByEmailIgnoreCase(electrician.getEmail()).orElseThrow().getWorkerAvailability())
+                .isEqualTo(WorkerAvailability.BUSY);
+    }
 
     @Test
     void flywayCreatesSchemaMetaTable() {

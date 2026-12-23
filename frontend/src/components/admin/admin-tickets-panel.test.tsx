@@ -1,7 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminTicketsPanel } from "@/components/admin/admin-tickets-panel";
-import type { UserDetailRecord } from "@/lib/admin/types";
 import type { TicketRecord } from "@/lib/tickets/types";
 
 vi.mock("@/lib/api", () => ({
@@ -9,12 +8,7 @@ vi.mock("@/lib/api", () => ({
   ensureCsrfCookie: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("@/lib/notify", () => ({
-  notify: vi.fn(),
-}));
-
 import { apiFetch } from "@/lib/api";
-import { notify } from "@/lib/notify";
 
 const mockTickets: TicketRecord[] = [
   {
@@ -67,44 +61,16 @@ const mockTickets: TicketRecord[] = [
   },
 ];
 
-const mockWorkers: UserDetailRecord[] = [
-  {
-    id: "5",
-    displayName: "Worker Dan",
-    email: "dan@kiet.edu",
-    role: "MAINTENANCE_WORKER",
-    status: "ACTIVE",
-    assignedClassroomCodes: [],
-    activeTicketCount: 1,
-    createdAt: "2026-09-01T00:00:00Z",
-  },
-  {
-    id: "6",
-    displayName: "Worker Emma",
-    email: "emma@kiet.edu",
-    role: "MAINTENANCE_WORKER",
-    status: "ACTIVE",
-    assignedClassroomCodes: [],
-    activeTicketCount: 0,
-    createdAt: "2026-09-02T00:00:00Z",
-  },
-];
-
 describe("AdminTicketsPanel", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
   });
 
   it("renders campus tickets and assigned technician details", async () => {
-    vi.mocked(apiFetch)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockTickets,
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockWorkers,
-      } as Response);
+    vi.mocked(apiFetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => mockTickets,
+    } as Response);
 
     render(<AdminTicketsPanel />);
 
@@ -118,59 +84,42 @@ describe("AdminTicketsPanel", () => {
     expect(screen.getByText("Worker Dan")).toBeDefined();
   });
 
-  it("assigns worker to an unassigned ticket", async () => {
+  it("refreshes the campus ticket list while the page is visible", async () => {
+    vi.useFakeTimers();
     vi.mocked(apiFetch)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockTickets,
-      } as Response) // initial tickets
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockWorkers,
-      } as Response) // workers
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ ...mockTickets[0], status: "ASSIGNED", assignedWorkerId: "6", assignedWorkerName: "Worker Emma" }),
-      } as Response) // transition
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => [{ ...mockTickets[0], status: "ASSIGNED", assignedWorkerId: "6", assignedWorkerName: "Worker Emma" }, mockTickets[1]],
-      } as Response) // reload tickets
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockWorkers,
-      } as Response); // reload workers
+      .mockResolvedValueOnce(Response.json([]))
+      .mockResolvedValueOnce(Response.json(mockTickets));
+    const view = render(<AdminTicketsPanel />);
+    try {
+      await act(async () => {});
+      expect(screen.queryByTestId("ticket-row-101")).not.toBeInTheDocument();
 
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(screen.getByTestId("ticket-row-101")).toBeInTheDocument();
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it("tracks tickets awaiting CR verification without exposing dispatch actions", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce(
+      Response.json([
+        ...mockTickets,
+        { ...mockTickets[1], id: "103", status: "VERIFICATION_PENDING" },
+      ]),
+    );
     render(<AdminTicketsPanel />);
 
-    await waitFor(() => {
-      expect(screen.getByText("#101")).toBeDefined();
-    });
+    await screen.findByText("#101");
+    expect(screen.queryByRole("button", { name: /assign/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Awaiting CR verification" }));
 
-    // Ticket 101 has "Assign" button
-    const ticket101Row = screen.getByTestId("ticket-row-101");
-    const assignBtn = ticket101Row.querySelector("button")!;
-    fireEvent.click(assignBtn);
-
-    // Modal opens
-    expect(screen.getByText("Dispatch Maintenance Technician")).toBeDefined();
-
-    // Select Emma
-    const select = screen.getByLabelText(/Maintenance Worker/i);
-    fireEvent.change(select, { target: { value: "6" } });
-
-    // Submit assignment
-    const submitBtn = screen.getByRole("button", { name: "Assign Worker" });
-    fireEvent.click(submitBtn);
-
-    await waitFor(() => {
-      expect(notify).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: expect.stringContaining("assigned successfully"),
-          tone: "success",
-        })
-      );
-    });
+    expect(screen.getByRole("link", { name: "Track ticket" })).toHaveAttribute(
+      "href",
+      "/app/tickets/103",
+    );
+    expect(screen.queryByText("#101")).not.toBeInTheDocument();
+    expect(screen.queryByText("#102")).not.toBeInTheDocument();
   });
 });
-

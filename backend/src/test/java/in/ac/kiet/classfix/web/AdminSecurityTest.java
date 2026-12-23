@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -65,6 +66,112 @@ class AdminSecurityTest {
         crUser = saveUser("sec-cr@test.local", "CR Beta", UserRole.CR);
         workerUser = saveUser("sec-worker@test.local", "Worker Gamma", UserRole.MAINTENANCE_WORKER);
         classroom = classroomRepository.findByCode("205").orElseThrow();
+    }
+
+    @Test
+    void coordinatorCreatesClassroomWithNewSectionAndCr() throws Exception {
+        workerUser.setMaintenanceCoordinator(true);
+        MockHttpSession session = login(workerUser.getEmail(), PASSWORD);
+        String programs = mockMvc.perform(get("/api/admin/classrooms/programs").session(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String programId = objectMapper.readTree(programs).get(0).get("id").asText();
+
+        mockMvc.perform(post("/api/admin/classrooms/setup").session(session).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "code": "SETUP-210",
+                                  "label": "Classroom 210",
+                                  "newSection": {"programId": %s, "yearLabel": "Second Year", "name": "Setup Section"},
+                                  "newCr": {"displayName": "New Classroom CR", "email": "setup-cr@test.local", "password": "SetupPassword123"}
+                                }
+                                """.formatted(programId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sectionAssignments[0].sectionName").value("Setup Section"))
+                .andExpect(jsonPath("$.classRepresentatives[0].email").value("setup-cr@test.local"));
+
+        MockHttpSession crSession = login("setup-cr@test.local", "SetupPassword123");
+        mockMvc.perform(get("/api/classrooms").session(crSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].code").value("SETUP-210"));
+    }
+
+    @Test
+    void coordinatorCreatesProgramSectionAndTwoClassRepresentativesTogether() throws Exception {
+        workerUser.setMaintenanceCoordinator(true);
+        MockHttpSession coordinatorSession = login(workerUser.getEmail(), PASSWORD);
+        MockHttpSession crSession = login(crUser.getEmail(), PASSWORD);
+        String departments = mockMvc.perform(get("/api/admin/classrooms/departments").session(coordinatorSession))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String departmentId = objectMapper.readTree(departments).get(0).get("id").asText();
+        String setup = """
+                {
+                  "code": "SETUP-TWO",
+                  "label": "Classroom for two CRs",
+                  "newSection": {
+                    "newProgram": {"departmentId": %s, "code": "NEW-PROG", "name": "New Program"},
+                    "yearLabel": "First Year",
+                    "name": "A"
+                  },
+                  "newCrs": [
+                    {"displayName": "First CR", "email": "setup-one@test.local", "password": "SetupPassword123"},
+                    {"displayName": "Second CR", "email": "setup-two@test.local", "password": "SetupPassword456"}
+                  ]
+                }
+                """.formatted(departmentId);
+        mockMvc.perform(get("/api/admin/classrooms/departments").session(crSession))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/admin/classrooms/setup").session(crSession).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(setup))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/admin/classrooms/setup").session(coordinatorSession).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(setup))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sectionAssignments[0].programCode").value("NEW-PROG"))
+                .andExpect(jsonPath("$.classRepresentatives.length()").value(2))
+                .andExpect(jsonPath("$.classRepresentatives[*].email", hasItem("setup-one@test.local")))
+                .andExpect(jsonPath("$.classRepresentatives[*].email", hasItem("setup-two@test.local")));
+
+        mockMvc.perform(get("/api/admin/classrooms/programs").session(coordinatorSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].code", hasItem("NEW-PROG")));
+        for (String[] credentials : new String[][] {
+                {"setup-one@test.local", "SetupPassword123"}, {"setup-two@test.local", "SetupPassword456"}}) {
+            mockMvc.perform(get("/api/classrooms").session(login(credentials[0], credentials[1])))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].code").value("SETUP-TWO"));
+        }
+    }
+
+    @Test
+    void onlyAdministratorCanDeleteUnusedClassroomWithSetupRecords() throws Exception {
+        MockHttpSession adminSession = login(adminUser.getEmail(), PASSWORD);
+        String created = mockMvc.perform(post("/api/admin/classrooms").session(adminSession).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"REMOVE-210\",\"label\":\"Accidental room\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.qr.token").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+        String path = "/api/admin/classrooms/" + objectMapper.readTree(created).get("id").asText();
+        mockMvc.perform(post(path + "/crs").session(adminSession).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":" + crUser.getId() + "}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post(path + "/assets").session(adminSession).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"assetType\":\"PROJECTOR\",\"identifier\":\"REMOVE-PROJECTOR\"}"))
+                .andExpect(status().isOk());
+
+        workerUser.setMaintenanceCoordinator(true);
+        MockHttpSession coordinatorSession = login(workerUser.getEmail(), PASSWORD);
+        mockMvc.perform(delete(path).session(coordinatorSession).with(csrf()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete(path).session(adminSession).with(csrf()))
+                .andExpect(status().isNoContent());
+        classroomRepository.flush();
+        mockMvc.perform(get(path).session(adminSession)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/admin/users/" + crUser.getId()).session(adminSession))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -283,6 +390,15 @@ class AdminSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$[*].action", hasItem("USER_CREATED")));
+
+        mockMvc.perform(get("/api/admin/audit-logs").session(session)
+                        .param("page", "0").param("size", "1").param("action", "USER_CREATED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].action").value("USER_CREATED"))
+                .andExpect(jsonPath("$.totalElements").isNumber())
+                .andExpect(jsonPath("$.number").value(0))
+                .andExpect(jsonPath("$.size").value(1));
     }
 
     private MockHttpSession login(String email, String password) throws Exception {

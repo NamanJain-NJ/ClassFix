@@ -1,6 +1,7 @@
 package in.ac.kiet.classfix.service;
 
 import in.ac.kiet.classfix.domain.User;
+import in.ac.kiet.classfix.domain.UserRole;
 import in.ac.kiet.classfix.repository.CrClassroomAssignmentRepository;
 import in.ac.kiet.classfix.security.ClassFixUserPrincipal;
 import in.ac.kiet.classfix.web.dto.MeResponse;
@@ -23,13 +24,16 @@ public class AuthenticationService {
 
     private final AuthenticationManager authenticationManager;
     private final CrClassroomAssignmentRepository crClassroomAssignmentRepository;
+    private final TicketLifecycleService ticketLifecycleService;
     private final SecurityContextRepository securityContextRepository = new HttpSessionSecurityContextRepository();
 
     public AuthenticationService(
             AuthenticationManager authenticationManager,
-            CrClassroomAssignmentRepository crClassroomAssignmentRepository) {
+            CrClassroomAssignmentRepository crClassroomAssignmentRepository,
+            TicketLifecycleService ticketLifecycleService) {
         this.authenticationManager = authenticationManager;
         this.crClassroomAssignmentRepository = crClassroomAssignmentRepository;
+        this.ticketLifecycleService = ticketLifecycleService;
     }
 
     public MeResponse login(String email, String password, HttpServletRequest request, HttpServletResponse response) {
@@ -58,19 +62,23 @@ public class AuthenticationService {
 
     @Transactional(readOnly = true)
     public MeResponse toMe(ClassFixUserPrincipal principal) {
-        return toMe(principal.getId(), principal.getDisplayName(), principal.getUsername(), principal.getRole().name());
+        return toMe(principal.getId(), principal.getDisplayName(), principal.getUsername(),
+                principal.getRole().name(), principal.isMaintenanceCoordinator());
     }
 
     @Transactional(readOnly = true)
     public MeResponse toMe(User user) {
-        return toMe(user.getId(), user.getDisplayName(), user.getEmail(), user.getRole().name());
+        return toMe(user.getId(), user.getDisplayName(), user.getEmail(), user.getRole().name(), user.canDispatchMaintenance());
     }
 
-    private MeResponse toMe(Long userId, String displayName, String email, String role) {
+    private MeResponse toMe(Long userId, String displayName, String email, String role, boolean maintenanceCoordinator) {
         List<String> classroomIds = crClassroomAssignmentRepository.findClassroomIdsByUserId(userId).stream()
                 .map(String::valueOf)
                 .toList();
-        return new MeResponse(String.valueOf(userId), displayName, email, role, classroomIds);
+        boolean maintenanceDispatchActive = UserRole.MAINTENANCE_WORKER.name().equals(role)
+                && (maintenanceCoordinator || ticketLifecycleService.hasActiveCoordinators());
+        return new MeResponse(String.valueOf(userId), displayName, email, role, classroomIds,
+                maintenanceCoordinator, maintenanceDispatchActive);
     }
 
     public static String normalizeEmail(String email) {

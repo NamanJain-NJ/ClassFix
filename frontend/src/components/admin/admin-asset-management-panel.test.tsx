@@ -61,6 +61,30 @@ describe("AdminAssetManagementPanel", () => {
     expect(screen.getByText("Retired Equipment")).toBeDefined();
   });
 
+  it("shows each asset type once and keeps separate classroom records", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => [
+        ...mockAssets,
+        { ...mockAssets[0], id: 3, classroomId: 11, classroomCode: "206", classroomLabel: "Room 206", identifier: "AC-206-1", assetType: "air conditioner" },
+      ],
+    } as Response);
+
+    render(<AdminAssetManagementPanel />);
+
+    const group = await screen.findByText("Air Conditioner");
+    expect(screen.getAllByText(/^air conditioner$/i)).toHaveLength(1);
+    expect(screen.getByText("2 items")).toBeVisible();
+    expect(group.closest("details")).not.toHaveAttribute("open");
+
+    fireEvent.click(group);
+
+    expect(group.closest("details")).toHaveAttribute("open");
+    expect(screen.getByRole("table", { name: "Air Conditioner inventory" })).toBeVisible();
+    expect(screen.getByText("AC-205-1")).toBeVisible();
+    expect(screen.getByText("AC-206-1")).toBeVisible();
+  });
+
   it("filters assets by status", async () => {
     vi.mocked(apiFetch).mockResolvedValueOnce({
       ok: true,
@@ -102,6 +126,7 @@ describe("AdminAssetManagementPanel", () => {
       expect(screen.getByText("AC-205-1")).toBeDefined();
     });
 
+    fireEvent.click(screen.getByText("Air Conditioner"));
     const retireBtn = screen.getByRole("button", { name: "Retire" });
     fireEvent.click(retireBtn);
 

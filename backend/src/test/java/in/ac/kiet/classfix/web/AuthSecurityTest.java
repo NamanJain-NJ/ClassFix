@@ -120,6 +120,63 @@ class AuthSecurityTest {
     }
 
     @Test
+    void coordinatorPermissionsFollowDesignationOnExistingSessions() throws Exception {
+        MockHttpSession workerSession = login("worker@test.local");
+        worker.setMaintenanceCoordinator(true);
+        userRepository.saveAndFlush(worker);
+
+        mockMvc.perform(get("/api/auth/me").session(workerSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("MAINTENANCE_WORKER"))
+                .andExpect(jsonPath("$.maintenanceCoordinator").value(true));
+        mockMvc.perform(get("/api/admin/overview").session(workerSession)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/audit-logs").session(workerSession)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/classrooms").session(workerSession)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/classrooms/assignable-crs").session(workerSession)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/assets").session(workerSession)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/tickets").session(workerSession)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/users").session(workerSession)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/users").param("role", "MAINTENANCE_WORKER").session(workerSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].role").value(org.hamcrest.Matchers.everyItem(
+                        org.hamcrest.Matchers.is("MAINTENANCE_WORKER"))));
+        mockMvc.perform(get("/api/admin/users/" + admin.getId()).session(workerSession))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/admin/users/" + cr.getId() + "/status")
+                        .with(csrf())
+                        .session(workerSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"DISABLED\"}"))
+                .andExpect(status().isForbidden());
+
+        User technician = saveUser("tech@test.local", "Technician", UserRole.MAINTENANCE_WORKER, UserStatus.ACTIVE);
+        mockMvc.perform(patch("/api/admin/users/" + technician.getId())
+                        .with(csrf())
+                        .session(workerSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"workerAvailability\":\"UNAVAILABLE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.workerAvailability").value("UNAVAILABLE"));
+        for (String payload : new String[] { "{\"role\":\"ADMIN\"}", "{\"maintenanceCoordinator\":true}" }) {
+            mockMvc.perform(patch("/api/admin/users/" + technician.getId())
+                            .with(csrf())
+                            .session(workerSession)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(payload))
+                    .andExpect(status().isForbidden());
+        }
+
+        MockHttpSession coordinatorSession = login("worker@test.local");
+        worker.setMaintenanceCoordinator(false);
+        userRepository.saveAndFlush(worker);
+
+        mockMvc.perform(get("/api/auth/me").session(coordinatorSession))
+                .andExpect(jsonPath("$.maintenanceCoordinator").value(false));
+        mockMvc.perform(get("/api/admin/users").param("role", "MAINTENANCE_WORKER").session(coordinatorSession)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/tickets").session(coordinatorSession)).andExpect(status().isForbidden());
+    }
+
+    @Test
     void anonymousCannotListUsers() throws Exception {
         mockMvc.perform(get("/api/admin/users")).andExpect(status().isUnauthorized());
     }

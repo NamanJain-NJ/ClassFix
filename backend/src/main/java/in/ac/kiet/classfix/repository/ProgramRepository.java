@@ -7,4 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ProgramRepository extends JpaRepository<Program, Long> {
 
     Optional<Program> findByCode(String code);
+
+    boolean existsByDepartment_IdAndCodeIgnoreCase(Long departmentId, String code);
 }

@@ -7,39 +7,46 @@ import type { AppNavItem } from "@/lib/nav/app-nav";
 
 export function AppNavList({
   items,
+  activeHref,
   onNavigate,
   variant = "sidebar",
+  collapsed = false,
 }: {
   items: readonly AppNavItem[];
+  activeHref?: string;
   onNavigate?: () => void;
   variant?: "sidebar" | "mobile";
+  collapsed?: boolean;
 }) {
   const pathname = usePathname();
 
   return (
-    <ul className="flex flex-col gap-0.5">
+    <ul className="workspace-nav flex flex-col gap-0.5">
       {items.map((item) => {
         const Icon = item.icon;
-        const active = pathname === item.href;
+        const exact = pathname === item.href;
+        const active = activeHref === item.href;
         return (
           <li key={item.id}>
             <Link
               href={item.href}
-              aria-current={active ? "page" : undefined}
+              aria-current={exact ? "page" : active ? "location" : undefined}
               onClick={onNavigate}
+              title={collapsed ? item.label : undefined}
               className={cn(
-                "flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-[0.9375rem] font-medium outline-none transition-all duration-150 focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                "flex items-center min-h-11 rounded-lg py-2 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                collapsed ? "justify-center" : "gap-3 px-3",
                 variant === "sidebar"
                   ? active
-                    ? "bg-white/12 text-white font-bold shadow-xs border-l-3 border-sidebar-primary pl-3"
-                    : "text-sidebar-foreground/85 hover:bg-white/6 hover:text-white"
+                    ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold"
+                    : "text-sidebar-foreground hover:bg-muted hover:text-foreground"
                   : active
                     ? "bg-primary/10 text-primary font-bold"
                     : "text-foreground hover:bg-muted",
               )}
             >
-              <Icon className="size-5 shrink-0" aria-hidden />
-              {item.label}
+              <Icon className="size-[18px] shrink-0" aria-hidden />
+              <span className={collapsed ? "sr-only" : "min-w-0 truncate"}>{item.label}</span>
             </Link>
           </li>
         );

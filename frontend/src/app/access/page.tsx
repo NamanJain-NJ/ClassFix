@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { ActiveSessionBanner } from "@/components/auth/active-session-banner";
 import { LoginForm } from "@/components/auth/login-form";
 import { SimplePage } from "@/components/layout/simple-page";
@@ -18,6 +19,7 @@ export default async function AccessPage({
   const { next } = await searchParams;
   const destination = safeNextPath(next);
   const session = await getCurrentSession();
+  if (session && destination.startsWith("/app/tickets/")) redirect(destination);
 
   return (
     <SimplePage title="Access Portal">
@@ -29,7 +31,7 @@ export default async function AccessPage({
         </p>
       )}
 
-      <div className="rounded-2xl border border-border/80 bg-card p-6 sm:p-8 shadow-sm">
+      <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm sm:max-w-lg sm:p-8">
         <div className="space-y-1.5 border-b border-border/70 pb-4">
           <h2 className="text-lg font-bold text-foreground">
             {session ? "Switch Account / Sign in as Different Role" : "Sign In to Campus Workspace"}

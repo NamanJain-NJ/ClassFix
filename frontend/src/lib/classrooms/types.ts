@@ -54,11 +54,3 @@ export type QrClassroom = {
   building: string | null;
   floor: string | null;
 };
-
-export type UserSummary = {
-  id: string;
-  displayName: string;
-  email: string;
-  role: string;
-  status: string;
-};

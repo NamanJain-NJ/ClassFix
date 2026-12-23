@@ -26,10 +26,18 @@ export type TicketSummaryCounts = {
   reopened: number;
 };
 
+export type AssignedWorker = {
+  id: string;
+  name: string;
+  profession: string | null;
+  assignedAt: string | null;
+};
+
 export type MaintenanceUpdate = {
   ticketId: string;
   classroomCode: string;
   summary: string;
+  assignedWorker?: AssignedWorker | null;
   createdAt: string | null;
 };
 
@@ -84,6 +92,7 @@ export type TicketRecord = {
   assetType?: string | null;
   assignedWorkerId?: string | null;
   assignedWorkerName?: string | null;
+  assignedWorker?: AssignedWorker | null;
   createdAt: string | null;
   updatedAt: string | null;
   events: TicketEventItem[];

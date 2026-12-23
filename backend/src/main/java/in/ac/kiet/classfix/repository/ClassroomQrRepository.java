@@ -16,4 +16,6 @@ public interface ClassroomQrRepository extends JpaRepository<ClassroomQr, Long> 
     boolean existsByClassroom_IdAndRevokedAtIsNull(Long classroomId);
 
     long countByClassroom_Id(Long classroomId);
+
+    void deleteByClassroom_Id(Long classroomId);
 }

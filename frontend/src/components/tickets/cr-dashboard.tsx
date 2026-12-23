@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { ArrowUpRight, Building2, Plus, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/states";
+import { useLiveRefresh } from "@/lib/hooks/use-live-refresh";
 import { apiFetch } from "@/lib/api";
 import { SUMMARY_BUCKETS, type CrOverview } from "@/lib/tickets/types";
 
@@ -23,19 +25,26 @@ export function CrDashboard() {
   const [data, setData] = useState<CrOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function load() {
-    setError(null);
-    const response = await apiFetch("/api/cr/overview");
-    if (!response.ok) {
-      setError("We could not load your classroom overview. Try again in a moment.");
-      return;
+  async function load(signal?: AbortSignal) {
+    try {
+      const response = await apiFetch("/api/cr/overview", { signal });
+      if (!response.ok) throw new Error("We could not load your classroom overview. Try again in a moment.");
+      const result = (await response.json()) as CrOverview;
+      if (signal?.aborted) return;
+      setData(result);
+      setError(null);
+    } catch {
+      if (!signal?.aborted) setError("We could not load your classroom overview. Try again in a moment.");
     }
-    setData((await response.json()) as CrOverview);
   }
 
   useEffect(() => {
-    void load();
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, []);
+
+  useLiveRefresh(load, { intervalMs: 10_000 });
 
   if (error && data === null) {
     return <ErrorState title="Could not load overview" description={error} onRetry={() => void load()} />;
@@ -50,12 +59,12 @@ export function CrDashboard() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col gap-3 sm:flex-row">
+      <div className="flex flex-wrap gap-2 rounded-xl border bg-card p-3 shadow-xs sm:p-4">
         <ButtonLink href="/app/report" className="w-full justify-center sm:w-auto">
-          Report issue
+          <Plus data-icon="inline-start" aria-hidden="true" /> Report issue
         </ButtonLink>
         <ButtonLink href="/app/quickfix" variant="outline" className="w-full justify-center sm:w-auto">
-          QuickFix request
+          <Zap data-icon="inline-start" className="text-amber-700 dark:text-amber-300" aria-hidden="true" /> QuickFix request
         </ButtonLink>
         <ButtonLink href="/app/tickets" variant="outline" className="w-full justify-center sm:w-auto">
           My tickets
@@ -77,7 +86,8 @@ export function CrDashboard() {
               <li key={room.id}>
                 <Card>
                   <CardHeader>
-                    <CardTitle>
+                    <CardTitle className="flex items-center gap-2">
+                      <Building2 className="size-4 shrink-0 text-primary" aria-hidden="true" />
                       {room.code} · {room.label}
                     </CardTitle>
                     <CardDescription>
@@ -107,12 +117,12 @@ export function CrDashboard() {
         <h2 id="summary-heading" className="font-heading text-heading font-semibold">
           Ticket summary
         </h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
           {SUMMARY_BUCKETS.map((bucket) => (
             <Card key={bucket.key} size="sm">
               <CardHeader>
                 <CardDescription>{bucket.label}</CardDescription>
-                <CardTitle className="text-2xl">{summary[bucket.key] ?? 0}</CardTitle>
+                <CardTitle className="text-3xl tabular-nums">{summary[bucket.key] ?? 0}</CardTitle>
               </CardHeader>
             </Card>
           ))}
@@ -139,10 +149,18 @@ export function CrDashboard() {
               <li key={`${update.ticketId}-${update.createdAt}`}>
                 <Link
                   href={`/app/tickets/${update.ticketId}`}
-                  className="block rounded-xl border border-border bg-card p-4 hover:bg-muted/40"
+                  className="flex items-center justify-between gap-4 rounded-xl border bg-card p-4 transition-colors hover:border-primary/40"
                 >
-                  <p className="text-sm font-medium text-foreground">{update.summary}</p>
-                  <p className="mt-1 text-caption text-muted-foreground">{formatWhen(update.createdAt)}</p>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium wrap-break-word text-foreground">{update.summary}</p>
+                    {update.assignedWorker && (
+                      <p className="text-sm text-muted-foreground">
+                        {update.assignedWorker.name}{update.assignedWorker.profession && ` · ${update.assignedWorker.profession}`}
+                      </p>
+                    )}
+                    <p className="mt-1 text-caption text-muted-foreground">{formatWhen(update.createdAt)}</p>
+                  </div>
+                  <ArrowUpRight className="size-4 shrink-0 text-primary" aria-hidden="true" />
                 </Link>
               </li>
             ))}

@@ -4,6 +4,7 @@ import in.ac.kiet.classfix.domain.Classroom;
 import in.ac.kiet.classfix.domain.Notification;
 import in.ac.kiet.classfix.domain.NotificationType;
 import in.ac.kiet.classfix.domain.Ticket;
+import in.ac.kiet.classfix.domain.TicketChannel;
 import in.ac.kiet.classfix.domain.User;
 import in.ac.kiet.classfix.domain.UserRole;
 import in.ac.kiet.classfix.domain.UserStatus;
@@ -90,11 +91,9 @@ public class NotificationService {
         Classroom c = ticket.getClassroom();
         String room = c != null ? c.getCode() : "Unknown";
 
-        // Notify active maintenance staff
-        List<User> workers =
-                userRepository.findByRoleAndStatus(UserRole.MAINTENANCE_WORKER, UserStatus.ACTIVE);
+        List<User> coordinators = activeCoordinators();
         sendToUsers(
-                workers,
+                coordinators.isEmpty() ? userRepository.findByRoleAndStatus(UserRole.ADMIN, UserStatus.ACTIVE) : coordinators,
                 NotificationType.TICKET_SUBMITTED,
                 "New Ticket Submitted: #" + ticket.getId(),
                 "A new " + ticket.getCategory() + " ticket was reported in Room " + room + " ("
@@ -150,8 +149,9 @@ public class NotificationService {
 
         List<User> workers =
                 userRepository.findByRoleAndStatus(UserRole.MAINTENANCE_WORKER, UserStatus.ACTIVE);
+        List<User> coordinators = workers.stream().filter(User::canDispatchMaintenance).toList();
         sendToUsers(
-                workers,
+                coordinators.isEmpty() ? workers : coordinators,
                 NotificationType.QUICKFIX_REQUESTED,
                 "QuickFix Requested: #" + ticket.getId(),
                 "QuickFix rapid intervention requested for " + ticket.getCategory() + " in Room "
@@ -248,6 +248,27 @@ public class NotificationService {
     }
 
     @Transactional
+    public void notifyTicketAwaitingParts(Ticket ticket, User technician, String note) {
+        String room = ticket.getClassroom().getCode();
+        String excerpt = notificationExcerpt(note);
+        List<User> coordinators = activeCoordinators();
+        sendToUsers(coordinators, NotificationType.TICKET_AWAITING_PARTS,
+                "Awaiting parts: #" + ticket.getId(),
+                technician.getDisplayName() + " put ticket #" + ticket.getId() + " in Room " + room
+                        + " on hold for spare parts. " + excerpt,
+                ticket);
+    }
+
+    @Transactional
+    public void notifyRepairReadyForMaintenanceReview(Ticket ticket) {
+        List<User> coordinators = activeCoordinators();
+        sendToUsers(coordinators, NotificationType.MAINTENANCE_REVIEW_REQUIRED,
+                "Maintenance review required: #" + ticket.getId(),
+                "Check the completed repair before sending it to the class representative for verification.",
+                ticket);
+    }
+
+    @Transactional
     public void notifyTicketReopened(Ticket ticket, User actor, String reason, User activeWorker) {
         Classroom c = ticket.getClassroom();
         String room = c != null ? c.getCode() : "Unknown";
@@ -263,15 +284,46 @@ public class NotificationService {
                     ticket);
         }
 
-        List<User> workers =
-                userRepository.findByRoleAndStatus(UserRole.MAINTENANCE_WORKER, UserStatus.ACTIVE);
+        List<User> recipients = ticket.getChannel() == TicketChannel.STANDARD
+                ? activeCoordinators()
+                : userRepository.findByRoleAndStatus(UserRole.MAINTENANCE_WORKER, UserStatus.ACTIVE);
         sendToUsers(
-                workers,
+                recipients.stream().filter(user -> activeWorker == null || !user.getId().equals(activeWorker.getId())).toList(),
                 NotificationType.TICKET_REOPENED,
                 "Ticket Reopened: #" + ticket.getId(),
                 "Ticket #" + ticket.getId() + " in Room " + room + " was reopened by "
                         + actorName + ": \"" + reason + "\".",
                 ticket);
+    }
+
+    @Transactional
+    public void notifyRepairVerified(Ticket ticket, User reviewer, User technician) {
+        String title = "Repair verified: #" + ticket.getId();
+        String message = reviewer.getDisplayName() + " confirmed that ticket #" + ticket.getId() + " was fixed.";
+        send(technician, NotificationType.REPAIR_VERIFIED, title, message, ticket);
+        sendToUsers(activeCoordinators(), NotificationType.REPAIR_VERIFIED, title, message, ticket);
+    }
+
+    @Transactional
+    public void notifyCoordinatorProgress(Ticket ticket, User actor, String update, String note) {
+        String room = ticket.getClassroom().getCode();
+        String detail = actor.getDisplayName() + " updated ticket #" + ticket.getId() + " in Room " + room + ".";
+        if (note != null && !note.isBlank()) {
+            detail += " " + notificationExcerpt(note);
+        }
+        sendToUsers(activeCoordinators(), NotificationType.TICKET_PROGRESS,
+                update + ": #" + ticket.getId(), detail, ticket);
+    }
+
+    private List<User> activeCoordinators() {
+        return userRepository.findByRoleAndStatus(UserRole.MAINTENANCE_WORKER, UserStatus.ACTIVE)
+                .stream().filter(User::canDispatchMaintenance).toList();
+    }
+
+    private static String notificationExcerpt(String note) {
+        return note.codePointCount(0, note.length()) > 500
+                ? note.substring(0, note.offsetByCodePoints(0, 500)) + "…"
+                : note;
     }
 
     @Transactional

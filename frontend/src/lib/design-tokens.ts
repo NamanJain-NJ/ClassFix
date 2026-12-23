@@ -1,6 +1,6 @@
 export const designTokens = {
   typography: {
-    fontFamily: "Source Sans 3 via --font-sans",
+    fontFamily: "System UI via --font-sans",
     display: "var(--text-display)",
     title: "var(--text-title)",
     heading: "var(--text-heading)",

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/app/app-shell";
 import { RoleGate } from "@/components/app/role-gate";
@@ -61,6 +61,23 @@ describe("AppShell", () => {
     );
     expect(screen.getAllByRole("link", { name: "Users" }).length).toBeGreaterThan(0);
     expect(screen.queryByRole("link", { name: "Report issue" })).not.toBeInTheDocument();
+  });
+
+  it("collapses the sidebar to an accessible icon rail and restores labels when expanded", () => {
+    render(<AppShell session={admin}><p>Admin workspace</p></AppShell>);
+
+    const toggle = screen.getByRole("button", { name: "Collapse sidebar" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Expand sidebar" })).toHaveAttribute("aria-expanded", "false");
+    const usersLink = screen.getByRole("link", { name: "Users" });
+    expect(usersLink).toHaveAttribute("title", "Users");
+    expect(screen.getByText("Users")).toHaveClass("sr-only");
+    expect(screen.getByText("Admin workspace")).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Users")).not.toHaveClass("sr-only");
   });
 });
 

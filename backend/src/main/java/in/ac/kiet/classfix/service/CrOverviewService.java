@@ -5,11 +5,15 @@ import in.ac.kiet.classfix.domain.TicketStatus;
 import in.ac.kiet.classfix.repository.TicketEventRepository;
 import in.ac.kiet.classfix.repository.TicketRepository;
 import in.ac.kiet.classfix.security.ClassFixUserPrincipal;
+import in.ac.kiet.classfix.web.dto.AssignedWorkerResponse;
 import in.ac.kiet.classfix.web.dto.ClassroomSummaryResponse;
 import in.ac.kiet.classfix.web.dto.CrOverviewResponse;
 import in.ac.kiet.classfix.web.dto.MaintenanceUpdateResponse;
 import in.ac.kiet.classfix.web.dto.TicketSummaryCounts;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,14 +26,17 @@ public class CrOverviewService {
     private final ClassroomQueryService classroomQueryService;
     private final TicketRepository ticketRepository;
     private final TicketEventRepository ticketEventRepository;
+    private final TicketLifecycleService ticketLifecycleService;
 
     public CrOverviewService(
             ClassroomQueryService classroomQueryService,
             TicketRepository ticketRepository,
-            TicketEventRepository ticketEventRepository) {
+            TicketEventRepository ticketEventRepository,
+            TicketLifecycleService ticketLifecycleService) {
         this.classroomQueryService = classroomQueryService;
         this.ticketRepository = ticketRepository;
         this.ticketEventRepository = ticketEventRepository;
+        this.ticketLifecycleService = ticketLifecycleService;
     }
 
     @PreAuthorize("hasRole('CR')")
@@ -63,17 +70,19 @@ public class CrOverviewService {
     }
 
     private List<MaintenanceUpdateResponse> recentUpdates(Long reporterId) {
+        Map<Long, Optional<AssignedWorkerResponse>> workers = new HashMap<>();
         return ticketEventRepository.findRecentForReporter(reporterId).stream()
                 .limit(RECENT_UPDATE_LIMIT)
-                .map(CrOverviewService::toUpdate)
+                .map(event -> toUpdate(event, workers.computeIfAbsent(event.getTicket().getId(),
+                        ticketLifecycleService::assignedWorkerSummary).orElse(null)))
                 .toList();
     }
 
-    private static MaintenanceUpdateResponse toUpdate(TicketEvent event) {
+    private static MaintenanceUpdateResponse toUpdate(TicketEvent event, AssignedWorkerResponse worker) {
         String classroomCode = event.getTicket().getClassroom().getCode();
         String createdAt = event.getCreatedAt() == null ? null : event.getCreatedAt().toString();
         return new MaintenanceUpdateResponse(
-                String.valueOf(event.getTicket().getId()), classroomCode, describe(event, classroomCode), createdAt);
+                String.valueOf(event.getTicket().getId()), classroomCode, describe(event, classroomCode), createdAt, worker);
     }
 
     private static String describe(TicketEvent event, String classroomCode) {

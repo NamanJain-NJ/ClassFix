@@ -12,12 +12,12 @@ export type WorkerSummaryCounts = {
 
 export type WorkerDashboardData = {
   summary: WorkerSummaryCounts;
+  profession?: string | null;
+  maintenanceCoordinator?: boolean;
   assignedTickets: TicketRecord[];
   quickFixTickets: TicketRecord[];
   onHoldTickets: TicketRecord[];
   recentHistory: TicketRecord[];
   availableToClaim: TicketRecord[];
 };
-
-export type WorkerQueueType = "active" | "quickfix" | "on_hold" | "available" | "history";
 

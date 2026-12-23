@@ -1,35 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import {
-  AlertCircle,
-  AlertTriangle,
-  ArrowRight,
-  Building2,
-  CheckCircle2,
-  ExternalLink,
-  Filter,
-  Search,
-  Ticket,
-  UserCheck,
-  UserPlus,
-  Wrench,
-} from "lucide-react";
+import { RefreshCw, Search, HardHat } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Modal,
-  ModalContent,
-  ModalDescription,
-  ModalFooter,
-  ModalHeader,
-  ModalTitle,
-} from "@/components/ui/modal";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   Table,
@@ -39,11 +15,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/states";
-import { apiFetch, ensureCsrfCookie } from "@/lib/api";
-import { notify } from "@/lib/notify";
+import { ErrorState, LoadingState } from "@/components/feedback/states";
+import { useLiveRefresh } from "@/lib/hooks/use-live-refresh";
+import { apiFetch } from "@/lib/api";
 import { isTicketStatus, type TicketStatus } from "@/lib/tickets/status";
-import type { UserDetailRecord } from "@/lib/admin/types";
+import { TicketPhoto } from "@/components/tickets/ticket-photo";
 import type { TicketRecord } from "@/lib/tickets/types";
 
 function formatRelativeTime(value: string | null): string {
@@ -60,11 +36,38 @@ function formatRelativeTime(value: string | null): string {
   return `${diffDays}d ago`;
 }
 
-type TabType = "ALL" | "NEEDS_ATTENTION" | "IN_PROGRESS" | "COMPLETED";
+const TICKET_VIEWS = {
+  ALL: { label: "All tickets", statuses: [] },
+  NEEDS_ATTENTION: {
+    label: "Needs attention",
+    statuses: [
+      "SUBMITTED",
+      "OPEN",
+      "UNDER_REVIEW",
+      "ESCALATED",
+      "REOPENED",
+      "REJECTED_RESOLUTION",
+    ],
+  },
+  IN_PROGRESS: {
+    label: "Active repairs",
+    statuses: ["APPROVED", "ASSIGNED", "IN_PROGRESS", "AWAITING_PARTS"],
+  },
+  MAINTENANCE_REVIEW: { label: "Maintenance review", statuses: ["RESOLVED"] },
+  VERIFICATION: {
+    label: "Awaiting CR verification",
+    statuses: ["VERIFICATION_PENDING"],
+  },
+  COMPLETED: {
+    label: "Completed",
+    statuses: ["VERIFIED", "CLOSED", "REJECTED", "CANCELLED"],
+  },
+} as const satisfies Record<string, { label: string; statuses: readonly string[] }>;
+
+type TabType = keyof typeof TICKET_VIEWS;
 
 export function AdminTicketsPanel() {
   const [tickets, setTickets] = useState<TicketRecord[] | null>(null);
-  const [workers, setWorkers] = useState<UserDetailRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -72,55 +75,44 @@ export function AdminTicketsPanel() {
   const [activeTab, setActiveTab] = useState<TabType>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Assign Worker Modal
-  const [assigningTicket, setAssigningTicket] = useState<TicketRecord | null>(null);
-  const [selectedWorkerId, setSelectedWorkerId] = useState<string>("");
-  const [assignNote, setAssignNote] = useState<string>("");
-  const [isAssigning, setIsAssigning] = useState(false);
-  const [assignError, setAssignError] = useState<string | null>(null);
-
-  async function loadData() {
-    try {
-      setLoading(true);
-      setError(null);
-      const [ticketsRes, workersRes] = await Promise.all([
-        apiFetch("/api/tickets"),
-        apiFetch("/api/admin/users?role=MAINTENANCE_WORKER&status=ACTIVE"),
-      ]);
-
-      if (!ticketsRes.ok) {
-        throw new Error("Failed to load tickets queue.");
-      }
-      const ticketList = (await ticketsRes.json()) as TicketRecord[];
-      setTickets(ticketList);
-
-      if (workersRes.ok) {
-        const workerList = (await workersRes.json()) as UserDetailRecord[];
-        setWorkers(workerList);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load ticket queue.");
-    } finally {
-      setLoading(false);
-    }
+  function loadData(signal?: AbortSignal) {
+    return apiFetch("/api/tickets", { signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load the campus ticket list.");
+        const records = (await response.json()) as TicketRecord[];
+        if (signal?.aborted) return;
+        setTickets(records);
+        setError(null);
+      })
+      .catch((failure: unknown) => {
+        if (!signal?.aborted)
+          setError(
+            failure instanceof Error ? failure.message : "Could not load tickets.",
+          );
+      })
+      .finally(() => {
+        if (!signal?.aborted) setLoading(false);
+      });
   }
 
   useEffect(() => {
-    void loadData();
+    const controller = new AbortController();
+    void loadData(controller.signal);
+    return () => controller.abort();
   }, []);
+
+  useLiveRefresh(loadData, { paused: loading, intervalMs: 10_000 });
+
+  function refreshTickets() {
+    setLoading(true);
+    void loadData();
+  }
 
   const filteredTickets = useMemo(() => {
     if (!tickets) return [];
     return tickets.filter((t) => {
-      // Tab filter
-      if (activeTab === "NEEDS_ATTENTION") {
-        if (!["SUBMITTED", "UNDER_REVIEW", "ESCALATED"].includes(t.status)) return false;
-      } else if (activeTab === "IN_PROGRESS") {
-        if (!["APPROVED", "ASSIGNED", "IN_PROGRESS", "AWAITING_PARTS"].includes(t.status)) return false;
-      } else if (activeTab === "COMPLETED") {
-        if (!["RESOLVED", "VERIFICATION_PENDING", "VERIFIED", "CLOSED", "REJECTED"].includes(t.status))
-          return false;
-      }
+      const statuses: readonly string[] = TICKET_VIEWS[activeTab].statuses;
+      if (statuses.length > 0 && !statuses.includes(t.status)) return false;
 
       // Search query
       if (searchQuery.trim()) {
@@ -132,126 +124,81 @@ export function AdminTicketsPanel() {
           t.classroomCode.toLowerCase().includes(q) ||
           (t.classroomLabel && t.classroomLabel.toLowerCase().includes(q));
         const matchesWorker =
-          t.assignedWorkerName && t.assignedWorkerName.toLowerCase().includes(q);
-        if (!matchesId && !matchesDesc && !matchesCategory && !matchesRoom && !matchesWorker)
+          (t.assignedWorker?.name ?? t.assignedWorkerName)?.toLowerCase().includes(q) ||
+          t.assignedWorker?.profession?.toLowerCase().includes(q);
+        if (
+          !matchesId &&
+          !matchesDesc &&
+          !matchesCategory &&
+          !matchesRoom &&
+          !matchesWorker
+        )
           return false;
       }
       return true;
     });
   }, [tickets, activeTab, searchQuery]);
 
-  function openAssignModal(ticket: TicketRecord) {
-    setAssigningTicket(ticket);
-    setSelectedWorkerId(ticket.assignedWorkerId || (workers[0]?.id ?? ""));
-    setAssignNote("");
-    setAssignError(null);
-  }
-
-  async function handleAssignWorker(e: React.FormEvent) {
-    e.preventDefault();
-    if (!assigningTicket) return;
-    if (!selectedWorkerId) {
-      setAssignError("Please select an active maintenance worker.");
-      return;
-    }
-
-    try {
-      setIsAssigning(true);
-      setAssignError(null);
-      await ensureCsrfCookie();
-
-      const res = await apiFetch(`/api/tickets/${assigningTicket.id}/transitions`, {
-        method: "POST",
-        body: JSON.stringify({
-          targetStatus: "ASSIGNED",
-          workerId: selectedWorkerId,
-          note: assignNote.trim() || undefined,
-        }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        throw new Error(data?.message || "Failed to assign worker to ticket.");
-      }
-
-      notify({
-        title: `Ticket #${assigningTicket.id} assigned successfully.`,
-        tone: "success",
-      });
-      setAssigningTicket(null);
-      await loadData();
-    } catch (err) {
-      setAssignError(err instanceof Error ? err.message : "Assignment failed.");
-    } finally {
-      setIsAssigning(false);
-    }
-  }
-
   if (loading && !tickets) {
     return <LoadingState label="Loading campus ticket queue..." />;
   }
 
   if (error && !tickets) {
-    return <ErrorState description={error} onRetry={() => void loadData()} />;
+    return <ErrorState description={error} onRetry={refreshTickets} />;
   }
 
   return (
     <div className="space-y-6" data-testid="admin-tickets-panel">
       {/* Header Tabs */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-1 rounded-lg border border-border bg-muted/40 p-1">
-          <Button
-            type="button"
-            size="sm"
-            variant={activeTab === "ALL" ? "default" : "ghost"}
-            onClick={() => setActiveTab("ALL")}
-            className="text-xs h-8"
-          >
-            All Tickets
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={activeTab === "NEEDS_ATTENTION" ? "default" : "ghost"}
-            onClick={() => setActiveTab("NEEDS_ATTENTION")}
-            className="text-xs h-8"
-          >
-            Needs Attention
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={activeTab === "IN_PROGRESS" ? "default" : "ghost"}
-            onClick={() => setActiveTab("IN_PROGRESS")}
-            className="text-xs h-8"
-          >
-            Active Repairs
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={activeTab === "COMPLETED" ? "default" : "ghost"}
-            onClick={() => setActiveTab("COMPLETED")}
-            className="text-xs h-8"
-          >
-            Resolved & Closed
-          </Button>
+        <div className="border-border bg-muted/40 flex flex-wrap gap-1 rounded-lg border p-1">
+          {(Object.keys(TICKET_VIEWS) as TabType[]).map((key) => (
+            <Button
+              key={key}
+              type="button"
+              size="sm"
+              aria-pressed={activeTab === key}
+              variant={activeTab === key ? "default" : "ghost"}
+              onClick={() => setActiveTab(key)}
+              className="h-8 text-xs"
+            >
+              {TICKET_VIEWS[key].label}
+            </Button>
+          ))}
         </div>
 
-        <div className="relative flex-1 max-w-xs">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+        <div className="relative max-w-xs flex-1">
+          <Search className="text-muted-foreground absolute top-2.5 left-2.5 h-4 w-4" />
           <Input
             type="search"
             placeholder="Search tickets, rooms, workers..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 h-9"
+            className="h-9 pl-9"
           />
         </div>
       </div>
 
+      {error && (
+        <p role="alert" className="text-destructive text-sm">
+          {error}
+        </p>
+      )}
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-muted-foreground text-sm">{filteredTickets.length} tickets</p>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={loading}
+          onClick={refreshTickets}
+        >
+          <RefreshCw className="size-4" /> Refresh
+        </Button>
+      </div>
+
       {/* Tickets Table */}
-      <div className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
+      <div className="border-border bg-card overflow-hidden rounded-xl border shadow-xs">
         <Table>
           <TableHeader>
             <TableRow>
@@ -261,13 +208,13 @@ export function AdminTicketsPanel() {
               <TableHead>Priority</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Assigned Technician</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead className="text-right">Tracking</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredTickets.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
+                <TableCell colSpan={7} className="text-muted-foreground h-32 text-center">
                   No tickets found matching current view.
                 </TableCell>
               </TableRow>
@@ -275,16 +222,18 @@ export function AdminTicketsPanel() {
               filteredTickets.map((t) => (
                 <TableRow key={t.id} data-testid={`ticket-row-${t.id}`}>
                   <TableCell>
-                    <span className="font-mono text-xs font-semibold text-foreground">#{t.id}</span>
+                    <span className="text-foreground font-mono text-xs font-semibold">
+                      #{t.id}
+                    </span>
                   </TableCell>
 
                   <TableCell>
                     <div className="space-y-0.5">
-                      <span className="text-xs font-semibold text-foreground block">
+                      <span className="text-foreground block text-xs font-semibold">
                         {t.classroomLabel || `Room ${t.classroomCode}`}
                       </span>
                       {t.sectionName && (
-                        <span className="text-[10px] text-muted-foreground block">
+                        <span className="text-muted-foreground block text-[10px]">
                           Section {t.sectionName}
                         </span>
                       )}
@@ -292,18 +241,29 @@ export function AdminTicketsPanel() {
                   </TableCell>
 
                   <TableCell>
-                    <div className="space-y-1 max-w-xs">
+                    <div className="max-w-xs space-y-1">
                       <div className="flex items-center gap-1.5">
-                        <Badge variant="outline" className="text-[10px] py-0 px-1.5 bg-muted/40">
+                        <Badge
+                          variant="outline"
+                          className="bg-muted/40 px-1.5 py-0 text-[10px]"
+                        >
                           {t.category}
                         </Badge>
                         {t.assetIdentifier && (
-                          <span className="font-mono text-[10px] text-muted-foreground">
+                          <span className="text-muted-foreground font-mono text-[10px]">
                             [{t.assetIdentifier}]
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-foreground line-clamp-1">{t.description}</p>
+                      <p className="text-foreground line-clamp-1 text-xs">
+                        {t.description}
+                      </p>
+                      {t.attachments?.[0] && (
+                        <TicketPhoto
+                          key={t.attachments[0].id}
+                          attachment={t.attachments[0]}
+                        />
+                      )}
                     </div>
                   </TableCell>
 
@@ -313,8 +273,8 @@ export function AdminTicketsPanel() {
                         t.priority === "URGENT" || t.priority === "HIGH"
                           ? "destructive"
                           : t.priority === "MEDIUM"
-                          ? "secondary"
-                          : "outline"
+                            ? "secondary"
+                            : "outline"
                       }
                       className="text-[10px]"
                     >
@@ -324,50 +284,38 @@ export function AdminTicketsPanel() {
 
                   <TableCell>
                     <StatusBadge
-                      status={isTicketStatus(t.status) ? t.status : ("SUBMITTED" as TicketStatus)}
+                      status={
+                        isTicketStatus(t.status)
+                          ? t.status
+                          : ("SUBMITTED" as TicketStatus)
+                      }
                     />
                   </TableCell>
 
                   <TableCell>
-                    {t.assignedWorkerName ? (
-                      <div className="flex items-center gap-1 text-xs font-medium text-foreground">
-                        <Wrench className="h-3.5 w-3.5 text-muted-foreground" />
-                        <span>{t.assignedWorkerName}</span>
+                    {t.assignedWorker || t.assignedWorkerName ? (
+                      <div className="text-foreground flex items-center gap-1 text-xs font-medium">
+                        <HardHat className="text-muted-foreground h-3.5 w-3.5" />
+                        <span>
+                          {t.assignedWorker?.name ?? t.assignedWorkerName}
+                          {t.assignedWorker?.profession &&
+                            ` · ${t.assignedWorker.profession}`}
+                        </span>
                       </div>
                     ) : (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => openAssignModal(t)}
-                        className="h-7 text-[11px] gap-1 text-primary border-primary/40 hover:bg-primary/5"
-                      >
-                        <UserPlus className="h-3 w-3" />
-                        Assign
-                      </Button>
+                      <span className="text-muted-foreground text-xs">Unassigned</span>
                     )}
                   </TableCell>
 
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openAssignModal(t)}
-                        className="h-7 text-xs text-muted-foreground hover:text-foreground"
-                        title={t.assignedWorkerName ? "Reassign Worker" : "Assign Worker"}
-                      >
-                        {t.assignedWorkerName ? "Reassign" : "Assign"}
-                      </Button>
-
                       <ButtonLink
                         variant="outline"
                         size="sm"
                         href={`/app/tickets/${t.id}`}
                         className="h-7 text-xs"
                       >
-                        Details
+                        Track ticket
                       </ButtonLink>
                     </div>
                   </TableCell>
@@ -377,79 +325,6 @@ export function AdminTicketsPanel() {
           </TableBody>
         </Table>
       </div>
-
-      {/* Assign Worker Modal */}
-      <Modal open={!!assigningTicket} onOpenChange={(open) => !open && setAssigningTicket(null)}>
-        <ModalContent size="md">
-          {assigningTicket && (
-            <form onSubmit={(e) => void handleAssignWorker(e)} className="space-y-4">
-              <ModalHeader>
-                <ModalTitle>Dispatch Maintenance Technician</ModalTitle>
-                <ModalDescription>
-                  Assign ticket #{assigningTicket.id} ({assigningTicket.category} in Room{" "}
-                  {assigningTicket.classroomCode}) to a staff worker.
-                </ModalDescription>
-              </ModalHeader>
-
-              {assignError && (
-                <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-xs text-destructive flex items-start gap-2">
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                  <span>{assignError}</span>
-                </div>
-              )}
-
-              <div className="space-y-3">
-                <Field id="assign-worker" label="Maintenance Worker">
-                  {workers.length === 0 ? (
-                    <p className="text-xs text-destructive">
-                      No active maintenance workers found. Create or activate a worker in User Management first.
-                    </p>
-                  ) : (
-                    <select
-                      id="assign-worker"
-                      value={selectedWorkerId}
-                      onChange={(e) => setSelectedWorkerId(e.target.value)}
-                      required
-                      className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
-                    >
-                      <option value="">Select a worker...</option>
-                      {workers.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.displayName} ({w.email}) — {w.activeTicketCount} active tickets
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </Field>
-
-                <Field id="assign-note" label="Dispatch Note (Optional)">
-                  <Input
-                    id="assign-note"
-                    placeholder="e.g. Bring replacement capacitor and inspect breaker"
-                    value={assignNote}
-                    onChange={(e) => setAssignNote(e.target.value)}
-                    maxLength={200}
-                  />
-                </Field>
-              </div>
-
-              <ModalFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setAssigningTicket(null)}
-                  disabled={isAssigning}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={isAssigning || workers.length === 0}>
-                  {isAssigning ? "Dispatching..." : "Assign Worker"}
-                </Button>
-              </ModalFooter>
-            </form>
-          )}
-        </ModalContent>
-      </Modal>
     </div>
   );
 }

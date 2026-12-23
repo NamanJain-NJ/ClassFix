@@ -240,6 +240,40 @@ class QuickFixSecurityTest {
     }
 
     @Test
+    void coordinatorAssignsQuickFixAndTechnicianStartsIt() throws Exception {
+        User coordinator = saveUser("qf-coordinator@test.local", "Coordinator", UserRole.MAINTENANCE_WORKER);
+        coordinator.setMaintenanceCoordinator(true);
+
+        var report = new CreateTicketRequest(String.valueOf(classroom.getId()), "PROJECTOR",
+                TicketPriority.HIGH, "Projector is failing during class", TicketChannel.QUICKFIX);
+        String created = mockMvc.perform(post("/api/tickets").session(loginAs(crUser.getEmail())).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(report)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long ticketId = objectMapper.readTree(created).get("id").asLong();
+        long requestId = quickFixRequestRepository.findTopByTicket_IdOrderByCreatedAtDesc(ticketId).orElseThrow().getId();
+        String path = "/api/quickfix/requests/" + requestId;
+        MockHttpSession technicianSession = loginAs(workerUser.getEmail());
+        MockHttpSession coordinatorSession = loginAs(coordinator.getEmail());
+
+        mockMvc.perform(post(path + "/start").session(technicianSession).with(csrf()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(path + "/review").session(coordinatorSession).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"action\":\"ACCEPT\"}"))
+                .andExpect(status().isBadRequest());
+
+        var assignment = new ReviewQuickFixRequest("ACCEPT", null, workerUser.getId().toString());
+        mockMvc.perform(post(path + "/review").session(coordinatorSession).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(assignment)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignedWorkerName").value(workerUser.getDisplayName()));
+        mockMvc.perform(post(path + "/start").session(coordinatorSession).with(csrf()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(path + "/start").session(technicianSession).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+    }
+
+    @Test
     void staffReview_acceptQuickFix() throws Exception {
         MockHttpSession crSession = loginAs(crUser.getEmail());
         MockHttpSession workerSession = loginAs(workerUser.getEmail());
@@ -353,6 +387,15 @@ class QuickFixSecurityTest {
         Long ticketId = Long.parseLong(com.jayway.jsonpath.JsonPath.read(ticketRes.getResponse().getContentAsString(), "$.id"));
         QuickFixRequest qfRequest = quickFixRequestRepository.findTopByTicket_IdOrderByCreatedAtDesc(ticketId).orElseThrow();
 
+        MockHttpSession adminSession = loginAs(adminUser.getEmail());
+        String quickFixPath = "/api/quickfix/requests/" + qfRequest.getId();
+        mockMvc.perform(get(quickFixPath).session(adminSession)).andExpect(status().isOk());
+        mockMvc.perform(post(quickFixPath + "/review").session(adminSession).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ReviewQuickFixRequest("ACCEPT", null, null))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(quickFixPath + "/start").session(adminSession).with(csrf()))
+                .andExpect(status().isForbidden());
         // 2. Worker accepts
         ReviewQuickFixRequest reviewReq = new ReviewQuickFixRequest("ACCEPT", "Taking immediate action", null);
         mockMvc.perform(post("/api/quickfix/requests/" + qfRequest.getId() + "/review")
@@ -392,6 +435,11 @@ class QuickFixSecurityTest {
 
         Ticket resolvedTicket = ticketRepository.findById(ticketId).orElseThrow();
         assertThat(resolvedTicket.getStatus()).isEqualTo(TicketStatus.VERIFICATION_PENDING);
+
+        mockMvc.perform(post(quickFixPath + "/verify").session(adminSession).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new VerifyQuickFixRequest(true, "Checked"))))
+                .andExpect(status().isForbidden());
 
         // 6. CR verifies and confirms
         mockMvc.perform(post("/api/quickfix/requests/" + qfRequest.getId() + "/verify")

@@ -10,6 +10,8 @@ public interface SectionRepository extends JpaRepository<Section, Long> {
 
     Optional<Section> findByProgram_CodeAndYearLabelAndName(String programCode, String yearLabel, String name);
 
+    boolean existsByProgram_IdAndYearLabelAndName(Long programId, String yearLabel, String name);
+
     @Query(
             """
             select s from Section s

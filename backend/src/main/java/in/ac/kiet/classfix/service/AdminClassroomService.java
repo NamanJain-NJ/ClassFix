@@ -9,6 +9,11 @@ import in.ac.kiet.classfix.domain.ClassroomAssignment;
 import in.ac.kiet.classfix.domain.ClassroomQr;
 import in.ac.kiet.classfix.domain.CrClassroomAssignment;
 import in.ac.kiet.classfix.domain.Section;
+import in.ac.kiet.classfix.domain.Program;
+import in.ac.kiet.classfix.repository.DepartmentRepository;
+import in.ac.kiet.classfix.security.ClassFixUserPrincipal;
+import in.ac.kiet.classfix.web.dto.DepartmentSummaryResponse;
+import org.springframework.data.domain.Sort;
 import in.ac.kiet.classfix.domain.User;
 import in.ac.kiet.classfix.domain.UserRole;
 import in.ac.kiet.classfix.domain.UserStatus;
@@ -18,15 +23,19 @@ import in.ac.kiet.classfix.repository.ClassroomQrRepository;
 import in.ac.kiet.classfix.repository.ClassroomRepository;
 import in.ac.kiet.classfix.repository.CrClassroomAssignmentRepository;
 import in.ac.kiet.classfix.repository.SectionRepository;
+import in.ac.kiet.classfix.repository.ProgramRepository;
 import in.ac.kiet.classfix.repository.UserRepository;
+import in.ac.kiet.classfix.repository.TicketRepository;
 import in.ac.kiet.classfix.web.dto.AssignCrRequest;
 import in.ac.kiet.classfix.web.dto.AssignSectionRequest;
 import in.ac.kiet.classfix.web.dto.ClassroomAssetResponse;
 import in.ac.kiet.classfix.web.dto.ClassroomDetailResponse;
 import in.ac.kiet.classfix.web.dto.ClassroomQrResponse;
 import in.ac.kiet.classfix.web.dto.CreateAssetRequest;
+import in.ac.kiet.classfix.web.dto.CrAssignmentResponse;
 import in.ac.kiet.classfix.web.dto.CreateClassroomRequest;
 import in.ac.kiet.classfix.web.dto.SectionSummaryResponse;
+import in.ac.kiet.classfix.web.dto.ProgramSummaryResponse;
 import in.ac.kiet.classfix.web.dto.UpdateAssetRequest;
 import in.ac.kiet.classfix.web.dto.UpdateClassroomRequest;
 import java.time.Instant;
@@ -46,7 +55,11 @@ public class AdminClassroomService {
     private final ClassroomAssignmentRepository classroomAssignmentRepository;
     private final CrClassroomAssignmentRepository crClassroomAssignmentRepository;
     private final AssetRepository assetRepository;
+    private final TicketRepository ticketRepository;
     private final SectionRepository sectionRepository;
+    private final ProgramRepository programRepository;
+    private final DepartmentRepository departmentRepository;
+    private final AdminUserService adminUserService;
     private final UserRepository userRepository;
     private final ClassroomQrIssuer classroomQrIssuer;
     private final AuditService auditService;
@@ -57,7 +70,11 @@ public class AdminClassroomService {
             ClassroomAssignmentRepository classroomAssignmentRepository,
             CrClassroomAssignmentRepository crClassroomAssignmentRepository,
             AssetRepository assetRepository,
+            TicketRepository ticketRepository,
             SectionRepository sectionRepository,
+            ProgramRepository programRepository,
+            DepartmentRepository departmentRepository,
+            AdminUserService adminUserService,
             UserRepository userRepository,
             ClassroomQrIssuer classroomQrIssuer,
             AuditService auditService) {
@@ -66,33 +83,69 @@ public class AdminClassroomService {
         this.classroomAssignmentRepository = classroomAssignmentRepository;
         this.crClassroomAssignmentRepository = crClassroomAssignmentRepository;
         this.assetRepository = assetRepository;
+        this.ticketRepository = ticketRepository;
         this.sectionRepository = sectionRepository;
+        this.programRepository = programRepository;
+        this.departmentRepository = departmentRepository;
+        this.adminUserService = adminUserService;
         this.userRepository = userRepository;
         this.classroomQrIssuer = classroomQrIssuer;
         this.auditService = auditService;
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
+    @Transactional(readOnly = true)
+    public List<CrAssignmentResponse> listAssignableCrs() {
+        return userRepository.findByRoleAndStatus(UserRole.CR, UserStatus.ACTIVE).stream()
+                .map(user -> new CrAssignmentResponse(String.valueOf(user.getId()), user.getDisplayName(), user.getEmail()))
+                .toList();
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
     @Transactional(readOnly = true)
     public List<ClassroomDetailResponse> list() {
         return classroomRepository.findAll().stream().map(this::toDetail).toList();
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
     @Transactional(readOnly = true)
     public ClassroomDetailResponse get(Long classroomId) {
         return toDetail(requireClassroom(classroomId));
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
     @Transactional(readOnly = true)
     public List<SectionSummaryResponse> listSections() {
         return sectionRepository.findAllWithProgram().stream().map(ClassroomMapper::toSection).toList();
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
+    @Transactional(readOnly = true)
+    public List<ProgramSummaryResponse> listPrograms() {
+        return programRepository.findAll(Sort.by("code", "id")).stream()
+                .map(program -> new ProgramSummaryResponse(program.getId().toString(), program.getCode(), program.getName()))
+                .toList();
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
+    @Transactional(readOnly = true)
+    public List<DepartmentSummaryResponse> listDepartments() {
+        return departmentRepository.findAll(Sort.by("code")).stream()
+                .map(department -> new DepartmentSummaryResponse(
+                        department.getId().toString(), department.getCode(), department.getName()))
+                .toList();
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
     @Transactional
-    public ClassroomDetailResponse create(CreateClassroomRequest request, Long actorId, String ip) {
+    public ClassroomDetailResponse create(CreateClassroomRequest request, ClassFixUserPrincipal principal, String ip) {
+        Long actorId = principal.getId();
+        if (request.newCr() != null && request.newCrs() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "choose_one_cr_input");
+        }
+        if (request.sectionId() != null && request.newSection() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "choose_one_section");
+        }
         String code = request.code().trim();
         if (classroomRepository.existsByCode(code)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "classroom_code_taken");
@@ -107,10 +160,72 @@ public class AdminClassroomService {
         issueQr(classroom);
         auditService.record(actorId, AuditActions.CLASSROOM_CREATED, "classroom", String.valueOf(classroom.getId()), ip);
         auditService.record(actorId, AuditActions.QR_ISSUED, "classroom", String.valueOf(classroom.getId()), ip);
+        Long sectionId = request.newSection() == null ? request.sectionId() : createSection(request.newSection(), principal, ip).getId();
+        if (sectionId != null) {
+            assignSection(classroom.getId(), new AssignSectionRequest(sectionId, null), actorId, ip);
+        }
+        List<CreateClassroomRequest.NewCr> representatives = request.newCrs() != null ? request.newCrs()
+                : request.newCr() == null ? List.of() : List.of(request.newCr());
+        for (CreateClassroomRequest.NewCr representative : representatives) {
+            User cr = adminUserService.createClassRepresentative(representative, actorId, ip);
+            assignCr(classroom.getId(), new AssignCrRequest(cr.getId()), actorId, ip);
+        }
         return toDetail(classroom);
     }
 
+    private Section createSection(
+            CreateClassroomRequest.NewSection request, ClassFixUserPrincipal principal, String ip) {
+        if ((request.programId() == null) == (request.newProgram() == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "choose_one_program");
+        }
+        Program program = request.newProgram() == null
+                ? programRepository.findById(request.programId())
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "program_not_found"))
+                : createProgram(request.newProgram(), principal, ip);
+        String yearLabel = request.yearLabel().trim();
+        String name = request.name().trim();
+        if (sectionRepository.existsByProgram_IdAndYearLabelAndName(program.getId(), yearLabel, name)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "section_already_exists");
+        }
+        Section section = new Section();
+        section.setProgram(program);
+        section.setYearLabel(yearLabel);
+        section.setName(name);
+        return sectionRepository.save(section);
+    }
+
+    private Program createProgram(CreateClassroomRequest.NewProgram request, ClassFixUserPrincipal principal, String ip) {
+        var department = departmentRepository.findById(request.departmentId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "department_not_found"));
+        String code = request.code().trim().toUpperCase(java.util.Locale.ROOT);
+        if (programRepository.existsByDepartment_IdAndCodeIgnoreCase(department.getId(), code)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "program_code_taken");
+        }
+        Program program = new Program();
+        program.setDepartment(department);
+        program.setCode(code);
+        program.setName(request.name().trim());
+        programRepository.save(program);
+        auditService.record(principal.getId(), AuditActions.PROGRAM_CREATED, "program", program.getId().toString(), ip);
+        return program;
+    }
+
     @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public void delete(Long classroomId, Long actorId, String ip) {
+        Classroom classroom = requireClassroom(classroomId);
+        if (ticketRepository.existsForClassroomOrItsAssets(classroomId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "classroom_has_tickets");
+        }
+        classroomQrRepository.deleteByClassroom_Id(classroomId);
+        classroomAssignmentRepository.deleteAll(classroomAssignmentRepository.findByClassroom_IdOrderByEffectiveFromDesc(classroomId));
+        crClassroomAssignmentRepository.deleteAll(crClassroomAssignmentRepository.findByClassroom_Id(classroomId));
+        assetRepository.deleteAll(assetRepository.findByClassroom_IdOrderByIdentifierAsc(classroomId));
+        classroomRepository.delete(classroom);
+        auditService.record(actorId, AuditActions.CLASSROOM_DELETED, "classroom", classroomId.toString(), ip);
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
     @Transactional
     public ClassroomDetailResponse update(Long classroomId, UpdateClassroomRequest request, Long actorId, String ip) {
         Classroom classroom = requireClassroom(classroomId);
@@ -130,7 +245,7 @@ public class AdminClassroomService {
         return toDetail(classroom);
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
     @Transactional
     public ClassroomQrResponse rotateQr(Long classroomId, Long actorId, String ip) {
         Classroom classroom = requireClassroom(classroomId);
@@ -140,7 +255,7 @@ public class AdminClassroomService {
         return ClassroomMapper.toQr(qr, classroomQrIssuer.scanUrl(qr.getToken()));
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
     @Transactional
     public void revokeQr(Long classroomId, Long actorId, String ip) {
         Classroom classroom = requireClassroom(classroomId);
@@ -148,7 +263,7 @@ public class AdminClassroomService {
         auditService.record(actorId, AuditActions.QR_REVOKED, "classroom", String.valueOf(classroom.getId()), ip);
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
     @Transactional
     public ClassroomDetailResponse assignSection(
             Long classroomId, AssignSectionRequest request, Long actorId, String ip) {
@@ -168,7 +283,7 @@ public class AdminClassroomService {
         return toDetail(classroom);
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
     @Transactional
     public ClassroomDetailResponse assignCr(Long classroomId, AssignCrRequest request, Long actorId, String ip) {
         Classroom classroom = requireClassroom(classroomId);
@@ -188,7 +303,7 @@ public class AdminClassroomService {
         return toDetail(classroom);
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
     @Transactional
     public ClassroomDetailResponse unassignCr(Long classroomId, Long userId, Long actorId, String ip) {
         Classroom classroom = requireClassroom(classroomId);
@@ -197,7 +312,7 @@ public class AdminClassroomService {
         return toDetail(classroom);
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
     @Transactional
     public ClassroomDetailResponse addAsset(Long classroomId, CreateAssetRequest request, Long actorId, String ip) {
         Classroom classroom = requireClassroom(classroomId);
@@ -211,7 +326,7 @@ public class AdminClassroomService {
         return toDetail(classroom);
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
     @Transactional
     public Asset updateAsset(Long assetId, UpdateAssetRequest request, Long actorId, String ip) {
         Asset asset = assetRepository
@@ -230,19 +345,11 @@ public class AdminClassroomService {
         return asset;
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
     @Transactional(readOnly = true)
     public List<ClassroomAssetResponse> listAssets() {
         return assetRepository.findAllWithClassroom().stream()
-                .map(a -> new ClassroomAssetResponse(
-                        String.valueOf(a.getId()),
-                        String.valueOf(a.getClassroom().getId()),
-                        a.getClassroom().getCode(),
-                        a.getClassroom().getLabel(),
-                        a.getAssetType(),
-                        a.getIdentifier(),
-                        a.getStatus().name(),
-                        a.getCreatedAt() != null ? a.getCreatedAt().toString() : null))
+                .map(ClassroomAssetResponse::fromAsset)
                 .toList();
     }
 

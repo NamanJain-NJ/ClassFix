@@ -10,10 +10,10 @@ export type PageHeaderProps = {
 
 export function PageHeader({ title, description, actions, className }: PageHeaderProps) {
   return (
-    <header className={cn("flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between", className)}>
+    <header className={cn("flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-end sm:justify-between", className)}>
       <div className="space-y-1">
-        <h1 className="font-heading text-title font-semibold tracking-tight text-foreground">{title}</h1>
-        {description ? <p className="max-w-prose text-body text-muted-foreground">{description}</p> : null}
+        <h1 className="font-heading text-[clamp(1.75rem,4vw,2.375rem)] leading-tight font-semibold tracking-[-0.035em] text-foreground">{title}</h1>
+        {description ? <p className="max-w-prose text-base text-muted-foreground">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </header>

@@ -8,7 +8,7 @@ export default async function AdminUsersPage() {
   return (
     <DashboardPage
       title="User Management"
-      description="Manage campus accounts, Class Representative assignments, maintenance staff, and account recovery."
+      description="Manage administrator, coordinator, and Class Representative accounts."
     >
       <AdminUserManagementPanel currentUserId={session?.id} />
     </DashboardPage>

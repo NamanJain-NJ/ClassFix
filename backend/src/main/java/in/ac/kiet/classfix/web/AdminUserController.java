@@ -2,6 +2,7 @@ package in.ac.kiet.classfix.web;
 
 import in.ac.kiet.classfix.security.ClassFixUserPrincipal;
 import in.ac.kiet.classfix.service.AdminUserService;
+import in.ac.kiet.classfix.web.dto.AssignedTicketSummary;
 import in.ac.kiet.classfix.web.dto.CreateUserRequest;
 import in.ac.kiet.classfix.web.dto.ResetPasswordRequest;
 import in.ac.kiet.classfix.web.dto.UpdateUserRequest;
@@ -34,15 +35,21 @@ public class AdminUserController {
 
     @GetMapping
     public List<UserDetailResponse> list(
+            @AuthenticationPrincipal ClassFixUserPrincipal principal,
             @RequestParam(value = "query", required = false) String query,
             @RequestParam(value = "role", required = false) String role,
             @RequestParam(value = "status", required = false) String status) {
-        return adminUserService.listUsers(query, role, status);
+        return adminUserService.listUsers(principal, query, role, status);
     }
 
     @GetMapping("/{id}")
-    public UserDetailResponse get(@PathVariable Long id) {
-        return adminUserService.getUser(id);
+    public UserDetailResponse get(@AuthenticationPrincipal ClassFixUserPrincipal principal, @PathVariable Long id) {
+        return adminUserService.getUser(principal, id);
+    }
+
+    @GetMapping("/{id}/assigned-tickets")
+    public List<AssignedTicketSummary> assignedTickets(@PathVariable Long id) {
+        return adminUserService.listAssignedTickets(id);
     }
 
     @PostMapping

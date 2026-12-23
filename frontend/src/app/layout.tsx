@@ -1,14 +1,8 @@
 import type { Metadata } from "next";
-import { Source_Sans_3 } from "next/font/google";
 import "./globals.css";
-import { cn } from "@/lib/utils";
+import { themeScript } from "@/lib/theme";
 import { siteName, siteTagline } from "@/lib/site";
 import { AppProviders } from "@/components/providers";
-
-const sourceSans = Source_Sans_3({
-  subsets: ["latin"],
-  variable: "--font-sans",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
@@ -17,11 +11,11 @@ export const metadata: Metadata = {
     template: `%s · ${siteName}`,
   },
   description:
-    "ClassFix connects classroom issue reporting, maintenance operations, and administrative monitoring in one platform.",
+    "ClassFix connects classroom reporting, coordinator dispatch, technician repair tracking, and verification in one campus workspace.",
   openGraph: {
     title: `${siteName} — A Smarter Way to Manage Classroom Maintenance`,
     description:
-      "Report classroom issues, track repairs, coordinate with maintenance staff, and verify completed work.",
+      "Report classroom issues, assign technicians, track repairs, and verify completed work.",
     type: "website",
   },
   robots: {
@@ -32,7 +26,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={cn(sourceSans.variable, "h-full scroll-smooth antialiased")}>
+    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning className="h-full scroll-smooth antialiased">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body className="flex min-h-full flex-col bg-background font-sans text-foreground">
         <AppProviders>{children}</AppProviders>
       </body>

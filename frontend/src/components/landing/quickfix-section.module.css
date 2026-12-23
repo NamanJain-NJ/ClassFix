@@ -1,0 +1,132 @@
+.scene {
+  background:
+    radial-gradient(ellipse at 50% 10%, var(--accent), transparent 72%),
+    var(--background);
+}
+
+.illustration {
+  --scene-padding-top: clamp(1.5rem, 4vw, 2.75rem);
+  --emblem-size: clamp(3rem, 8vw, 5.75rem);
+  --station-gap: 1.125rem;
+  --dot-size: 0.6875rem;
+  position: relative;
+  margin-inline: auto;
+  padding-block: var(--scene-padding-top) 1.5rem;
+  width: min(100%, 58rem);
+}
+
+.stations {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.station {
+  display: grid;
+  justify-items: center;
+  grid-template-rows: var(--emblem-size) var(--dot-size) auto;
+  gap: var(--station-gap);
+}
+
+.emblem {
+  display: grid;
+  width: var(--emblem-size);
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--border));
+  border-radius: clamp(0.8rem, 2vw, 1.5rem);
+  color: var(--primary);
+  background: linear-gradient(
+    150deg,
+    var(--card),
+    color-mix(in srgb, var(--primary) 12%, var(--card))
+  );
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 9%, transparent);
+}
+
+.dot {
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  background: var(--background);
+}
+
+.track {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--scene-padding-top) + var(--emblem-size) + var(--station-gap) + var(--dot-size) / 2);
+  inset-inline: calc(100% / 6);
+  height: 2px;
+  translate: 0 -50%;
+  pointer-events: none;
+  background: var(--border);
+}
+
+.progress {
+  height: 100%;
+  transform-origin: left;
+  background: color-mix(in srgb, var(--primary) 65%, var(--border));
+}
+
+.ticket {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  translate: -50% -50%;
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border: 2px solid var(--background);
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--primary) 28%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .illustration[data-playing="true"] {
+    --duration: 3.6s;
+  }
+
+  .illustration[data-playing="true"] .ticket {
+    animation: travel var(--duration) both;
+  }
+
+  .illustration[data-playing="true"] .progress {
+    animation: progress var(--duration) both;
+  }
+
+  .illustration[data-playing="true"] .emblem {
+    animation: arrival 600ms ease-out both;
+  }
+
+  .illustration[data-playing="true"] .station:nth-child(2) .emblem {
+    animation-delay: 1.45s;
+  }
+
+  .illustration[data-playing="true"] .station:nth-child(3) .emblem {
+    animation-delay: 3.05s;
+  }
+}
+
+@keyframes travel {
+  0%, 14% { left: 0; animation-timing-function: ease-in-out; }
+  43%, 58% { left: 50%; animation-timing-function: ease-in-out; }
+  88%, 100% { left: 100%; }
+}
+
+@keyframes progress {
+  0%, 14% { transform: scaleX(0); animation-timing-function: ease-in-out; }
+  43%, 58% { transform: scaleX(0.5); animation-timing-function: ease-in-out; }
+  88%, 100% { transform: scaleX(1); }
+}
+
+@keyframes arrival {
+  40% {
+    transform: translateY(-4px);
+    border-color: var(--primary);
+    box-shadow: 0 4px 18px color-mix(in srgb, var(--primary) 25%, transparent);
+  }
+}

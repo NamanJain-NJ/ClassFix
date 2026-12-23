@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ButtonLink } from "@/components/ui/button-link";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/states";
+import { useLiveRefresh } from "@/lib/hooks/use-live-refresh";
 import { apiFetch } from "@/lib/api";
 import { isTicketStatus } from "@/lib/tickets/status";
 import type { TicketRecord } from "@/lib/tickets/types";
@@ -13,19 +14,26 @@ export function MyTicketsPanel() {
   const [tickets, setTickets] = useState<TicketRecord[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function load() {
-    setError(null);
-    const response = await apiFetch("/api/tickets");
-    if (!response.ok) {
-      setError("We could not load your tickets.");
-      return;
+  async function load(signal?: AbortSignal) {
+    try {
+      const response = await apiFetch("/api/tickets", { signal });
+      if (!response.ok) throw new Error("We could not load your tickets.");
+      const result = (await response.json()) as TicketRecord[];
+      if (signal?.aborted) return;
+      setTickets(result);
+      setError(null);
+    } catch {
+      if (!signal?.aborted) setError("We could not load your tickets.");
     }
-    setTickets((await response.json()) as TicketRecord[]);
   }
 
   useEffect(() => {
-    void load();
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, []);
+
+  useLiveRefresh(load, { intervalMs: 10_000 });
 
   if (error && tickets === null) {
     return <ErrorState title="Could not load tickets" description={error} onRetry={() => void load()} />;
@@ -58,6 +66,11 @@ export function MyTicketsPanel() {
                 {ticket.classroomCode} · {ticket.category}
               </p>
               <p className="text-sm text-muted-foreground line-clamp-2">{ticket.description}</p>
+              <p className="text-sm text-muted-foreground">
+                {ticket.assignedWorker || ticket.assignedWorkerName
+                  ? `Assigned worker · ${ticket.assignedWorker?.name ?? ticket.assignedWorkerName}${ticket.assignedWorker?.profession ? ` · ${ticket.assignedWorker.profession}` : ""}`
+                  : "Worker assignment pending"}
+              </p>
             </div>
             {isTicketStatus(ticket.status) ? <StatusBadge status={ticket.status} /> : <span>{ticket.status}</span>}
           </Link>

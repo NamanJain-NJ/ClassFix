@@ -1,18 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import {
-  AlertCircle,
-  Clock,
-  Filter,
-  RefreshCw,
-  ScrollText,
-  Shield,
-  User,
-} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Filter, RefreshCw, ScrollText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataPagination } from "@/components/ui/data-pagination";
 import {
   Table,
@@ -22,7 +13,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/states";
+import { ErrorState, LoadingState } from "@/components/feedback/states";
+import { useLiveRefresh } from "@/lib/hooks/use-live-refresh";
 import { apiFetch } from "@/lib/api";
 import type { AuditLogPage, AuditLogRecord } from "@/lib/admin/types";
 
@@ -36,6 +28,10 @@ const AUDIT_ACTIONS = [
   { value: "CR_UNASSIGNED", label: "CR Unassigned" },
   { value: "CLASSROOM_CREATED", label: "Classroom Created" },
   { value: "CLASSROOM_UPDATED", label: "Classroom Updated" },
+  { value: "CLASSROOM_DELETED", label: "Classroom Deleted" },
+  { value: "PROGRAM_CREATED", label: "Program Created" },
+  { value: "SECTION_ASSIGNED", label: "Section Assigned" },
+  { value: "QR_ISSUED", label: "QR Issued" },
   { value: "QR_ROTATED", label: "QR Rotated" },
   { value: "QR_REVOKED", label: "QR Revoked" },
   { value: "ASSET_CREATED", label: "Asset Created" },
@@ -46,7 +42,16 @@ const AUDIT_ACTIONS = [
   { value: "TICKET_REJECTED", label: "Ticket Rejected" },
   { value: "TICKET_REOPENED", label: "Ticket Reopened" },
   { value: "TICKET_CLOSED", label: "Ticket Closed" },
+  { value: "QUICKFIX_REQUESTED", label: "QuickFix Requested" },
+  { value: "QUICKFIX_ACCEPTED", label: "QuickFix Accepted" },
+  { value: "QUICKFIX_DECLINED", label: "QuickFix Declined" },
+  { value: "QUICKFIX_ESCALATED", label: "QuickFix Escalated" },
+  { value: "QUICKFIX_RESOLVED", label: "QuickFix Resolved" },
+  { value: "QUICKFIX_VERIFIED", label: "QuickFix Verified" },
 ];
+
+const pageSize = 20;
+const legacyLimit = 100;
 
 function formatActionLabel(action: string): string {
   return action
@@ -73,40 +78,66 @@ export function AdminAuditLogPanel() {
   const [data, setData] = useState<AuditLogPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshCount, setRefreshCount] = useState(0);
+  const [limitedHistory, setLimitedHistory] = useState(false);
 
   // Pagination & Filters
   const [page, setPage] = useState(1); // 1-indexed for DataPagination
   const [actionFilter, setActionFilter] = useState("ALL");
-  const pageSize = 20;
 
-  async function loadLogs(targetPage = page, targetAction = actionFilter) {
+  const loadLogs = useCallback(async (signal: AbortSignal) => {
     try {
-      setLoading(true);
-      setError(null);
-
-      const params = new URLSearchParams();
-      params.set("page", String(targetPage - 1)); // 0-indexed for Spring Data
-      params.set("size", String(pageSize));
-      if (targetAction !== "ALL") {
-        params.set("action", targetAction);
+      const offset = (page - 1) * pageSize;
+      const params = new URLSearchParams({
+        page: String(page - 1),
+        size: String(pageSize),
+        limit: String(legacyLimit),
+      });
+      if (actionFilter !== "ALL") {
+        params.set("action", actionFilter);
       }
 
-      const res = await apiFetch(`/api/admin/audit-logs?${params.toString()}`);
+      const res = await apiFetch(`/api/admin/audit-logs?${params.toString()}`, { signal });
       if (!res.ok) {
         throw new Error("Failed to load audit logs.");
       }
-      const pageData = (await res.json()) as AuditLogPage;
+      const response = (await res.json()) as AuditLogPage | AuditLogRecord[];
+      if (signal.aborted) return;
+      const pageData = Array.isArray(response)
+        ? {
+            content: response.slice(offset, offset + pageSize),
+            totalElements: response.length,
+            totalPages: Math.ceil(response.length / pageSize),
+            number: page - 1,
+            size: pageSize,
+          }
+        : response;
+      setLimitedHistory(Array.isArray(response) && response.length === legacyLimit);
       setData(pageData);
+      setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load audit logs.");
+      if (!signal.aborted) setError(err instanceof Error ? err.message : "Failed to load audit logs.");
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }
+  }, [page, actionFilter]);
 
   useEffect(() => {
-    void loadLogs(page, actionFilter);
-  }, [page, actionFilter]);
+    const controller = new AbortController();
+    setLoading(true);
+    void loadLogs(controller.signal);
+    return () => controller.abort();
+  }, [loadLogs, refreshCount]);
+
+  useLiveRefresh(loadLogs, {
+    paused: loading,
+    scope: `${page}:${actionFilter}:${refreshCount}`,
+    intervalMs: 5_000,
+  });
+
+  function refreshLogs() {
+    setRefreshCount((count) => count + 1);
+  }
 
   function handleActionChange(newAction: string) {
     setActionFilter(newAction);
@@ -118,7 +149,7 @@ export function AdminAuditLogPanel() {
   }
 
   if (error && !data) {
-    return <ErrorState description={error} onRetry={() => void loadLogs()} />;
+    return <ErrorState description={error} onRetry={refreshLogs} />;
   }
 
   const logs = data?.content ?? [];
@@ -128,21 +159,23 @@ export function AdminAuditLogPanel() {
     <div className="space-y-6" data-testid="admin-audit-log-panel">
       {/* Overview and Filter Controls */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ScrollText className="h-5 w-5 text-primary" />
           <h2 className="font-heading text-lg font-semibold tracking-tight">System Audit Trail</h2>
-          <span className="text-xs text-muted-foreground">({totalElements} events recorded)</span>
+          <span className="text-xs text-muted-foreground">
+            {limitedHistory ? `Showing latest ${totalElements} events` : `${totalElements} events recorded`}
+          </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="flex items-center gap-1 text-xs text-muted-foreground">
             <Filter className="h-3.5 w-3.5" /> Action:
           </span>
           <select
             value={actionFilter}
             aria-label="Filter audit logs by action"
             onChange={(e) => handleActionChange(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
+            className="h-9 min-w-0 max-w-full rounded-md border border-input bg-card px-3 py-1 text-sm shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
           >
             {AUDIT_ACTIONS.map((action) => (
               <option key={action.value} value={action.value}>
@@ -155,7 +188,8 @@ export function AdminAuditLogPanel() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => void loadLogs(page, actionFilter)}
+            onClick={refreshLogs}
+            disabled={loading}
             className="h-9 gap-1 text-xs"
           >
             <RefreshCw className="h-3.5 w-3.5" />
@@ -163,6 +197,8 @@ export function AdminAuditLogPanel() {
           </Button>
         </div>
       </div>
+
+      {error && <p role="status" className="text-sm text-destructive">{error} Showing the last loaded events.</p>}
 
       {/* Audit Log Table */}
       <div className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
@@ -180,7 +216,7 @@ export function AdminAuditLogPanel() {
             {logs.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={5} className="h-32 text-center text-muted-foreground">
-                  No audit logs found matching the selected action filter.
+                  {actionFilter === "ALL" ? "No audit events recorded yet." : "No audit events match the selected action."}
                 </TableCell>
               </TableRow>
             ) : (

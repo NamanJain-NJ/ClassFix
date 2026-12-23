@@ -10,6 +10,30 @@ import in.ac.kiet.classfix.domain.Ticket;
 
 public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
+    @Query("""
+            select count(t) > 0 from Ticket t left join t.asset a
+            where t.classroom.id = :classroomId or a.classroom.id = :classroomId
+            """)
+    boolean existsForClassroomOrItsAssets(@Param("classroomId") Long classroomId);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Ticket t where t.id = :id")
+    java.util.Optional<Ticket> findForUpdate(@Param("id") Long id);
+
+    @Query("""
+            select t from Ticket t join fetch t.classroom
+            where t.channel = in.ac.kiet.classfix.domain.TicketChannel.STANDARD and (
+                t.status = in.ac.kiet.classfix.domain.TicketStatus.RESOLVED
+                or (t.status in :incoming and not exists (
+                    select 1 from TicketAssignment a where a.ticket = t and a.endedAt is null
+                )) or exists (
+                    select 1 from TicketAssignment a where a.ticket = t
+                )
+            )
+            order by t.updatedAt desc, t.id desc
+            """)
+    List<Ticket> findForDispatch(@Param("incoming") java.util.Set<in.ac.kiet.classfix.domain.TicketStatus> incoming);
+
     @Query(
             """
             select t from Ticket t

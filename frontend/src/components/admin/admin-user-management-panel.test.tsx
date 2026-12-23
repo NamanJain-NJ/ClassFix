@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminUserManagementPanel } from "@/components/admin/admin-user-management-panel";
 import type { UserDetailRecord } from "@/lib/admin/types";
@@ -63,38 +63,38 @@ describe("AdminUserManagementPanel", () => {
     vi.clearAllMocks();
   });
 
-  it("renders users and filters by role", async () => {
+  it("shows leaders and class representatives in Users and leaves technicians in Workers", async () => {
     vi.mocked(apiFetch).mockResolvedValueOnce({
       ok: true,
-      json: async () => mockUsers,
+      json: async () => [...mockUsers, {
+        ...mockUsers[2],
+        id: "5",
+        displayName: "Campus Coordinator",
+        email: "maintenance.coordinator@classfix.local",
+        maintenanceCoordinator: true,
+      }],
     } as Response);
 
     render(<AdminUserManagementPanel currentUserId="1" />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Admin Alice")).toBeDefined();
-      expect(screen.getByText("CR Charlie")).toBeDefined();
-      expect(screen.getByText("Worker Bob")).toBeDefined();
-    });
+    expect(await screen.findByText("Admin Alice")).toBeInTheDocument();
+    expect(screen.getByText("You")).toBeInTheDocument();
+    expect(screen.getByText("CR Charlie")).toBeInTheDocument();
+    expect(screen.getByText("Room 205")).toBeInTheDocument();
+    expect(screen.queryByText("Worker Bob")).not.toBeInTheDocument();
 
-    // Check "You" badge on logged-in admin user
-    expect(screen.getByText("You")).toBeDefined();
+    const coordinator = screen.getByTestId("user-row-5");
+    expect(within(coordinator).getByText("Maintenance Coordinator")).toBeInTheDocument();
+    expect(within(coordinator).getByText("maintenance.coordinator@classfix.local")).toBeInTheDocument();
+    expect(within(coordinator).getByRole("button", { name: "Edit" })).toBeInTheDocument();
 
-    // Check assigned classrooms for CR
-    expect(screen.getByText("Room 205")).toBeDefined();
-    expect(screen.getByText("Room 206")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Coordinators" }));
+    expect(screen.getByText("Campus Coordinator")).toBeInTheDocument();
+    expect(screen.queryByText("CR Charlie")).not.toBeInTheDocument();
 
-    // Check active work orders for Worker
-    expect(screen.getByText("3")).toBeDefined();
-    expect(screen.getByText("active work orders")).toBeDefined();
-
-    // Filter by Class Reps tab
-    const crTab = screen.getByRole("button", { name: /Class Reps \(CR\)/i });
-    fireEvent.click(crTab);
-
-    expect(screen.getByText("CR Charlie")).toBeDefined();
-    expect(screen.queryByText("Worker Bob")).toBeNull();
-    expect(screen.queryByText("Admin Alice")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Class Reps \(CR\)/i }));
+    expect(screen.getByText("CR Charlie")).toBeInTheDocument();
+    expect(screen.queryByText("Campus Coordinator")).not.toBeInTheDocument();
   });
 
   it("handles user creation form submission", async () => {
@@ -123,6 +123,7 @@ describe("AdminUserManagementPanel", () => {
     fireEvent.click(createBtn);
 
     expect(screen.getByText("Create New Campus User")).toBeDefined();
+    expect(screen.queryByRole("option", { name: "Maintenance Worker" })).not.toBeInTheDocument();
 
     // Fill form
     fireEvent.change(screen.getByLabelText(/Full Name/i), { target: { value: "New CR" } });

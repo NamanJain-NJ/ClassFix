@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminAuditLogPanel } from "@/components/admin/admin-audit-log-panel";
 import type { AuditLogPage } from "@/lib/admin/types";
@@ -92,8 +92,28 @@ describe("AdminAuditLogPanel", () => {
 
     await waitFor(() => {
       expect(apiFetch).toHaveBeenCalledWith(
-        expect.stringContaining("action=USER_PASSWORD_RESET")
+        expect.stringContaining("action=USER_PASSWORD_RESET"),
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
       );
     });
+  });
+
+  it("refreshes the audit trail every five seconds with the preview's list response", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(apiFetch)
+        .mockResolvedValueOnce(Response.json([mockAuditPage.content[1]]))
+        .mockResolvedValueOnce(Response.json(mockAuditPage.content));
+
+      await act(async () => render(<AdminAuditLogPanel />));
+      expect(screen.queryByTestId("audit-row-1")).toBeNull();
+      expect(screen.getByTestId("audit-row-2")).toBeInTheDocument();
+
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      expect(screen.getByTestId("audit-row-1")).toBeInTheDocument();
+      expect(screen.getByText("2 events recorded")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

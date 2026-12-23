@@ -3,19 +3,31 @@ import { DashboardPage } from "@/components/app/dashboard-page";
 import { UnimplementedFeature } from "@/components/app/unimplemented-feature";
 import { CrDashboard } from "@/components/tickets/cr-dashboard";
 import { WorkerDashboard } from "@/components/worker/worker-dashboard";
+import { CoordinatorOverview } from "@/components/worker/coordinator-overview";
 import { getCurrentSession } from "@/lib/auth/session";
 
-import { ROLE_LABELS } from "@/lib/auth/roles";
+import { sessionRoleLabel } from "@/lib/auth/roles";
 
 export default async function AppHomePage() {
   const session = await getCurrentSession();
-  const roleLabel = session ? ROLE_LABELS[session.role] : "signed-in user";
+  const roleLabel = session ? sessionRoleLabel(session) : "signed-in user";
+
+  if (session?.maintenanceCoordinator) {
+    return (
+      <DashboardPage
+        title="Maintenance Coordination"
+        description="Dispatch classroom repairs, review completed work, and manage workers and equipment."
+      >
+        <CoordinatorOverview />
+      </DashboardPage>
+    );
+  }
 
   if (session?.role === "ADMIN") {
     return (
       <DashboardPage
-        title={`Welcome, ${session.displayName}`}
-        description="Centralized administration over campus accounts, classrooms, equipment, and maintenance operations."
+        title="System Administration"
+        description="Manage campus accounts, classrooms and assets, and track maintenance across campus."
       >
         <AdminDashboard />
       </DashboardPage>
@@ -36,10 +48,10 @@ export default async function AppHomePage() {
   if (session?.role === "MAINTENANCE_WORKER") {
     return (
       <DashboardPage
-        title={`Welcome, ${session.displayName}`}
-        description="Manage assigned repairs, claim tasks, track progress, and record resolutions."
+        title="Maintenance Overview"
+        description="Check your workload and see which repairs need attention."
       >
-        <WorkerDashboard />
+        <WorkerDashboard view="overview" />
       </DashboardPage>
     );
   }

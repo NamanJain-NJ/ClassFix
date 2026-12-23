@@ -7,11 +7,14 @@ import in.ac.kiet.classfix.domain.Classroom;
 import in.ac.kiet.classfix.domain.ClassroomAssignment;
 import in.ac.kiet.classfix.domain.Ticket;
 import in.ac.kiet.classfix.domain.TicketAssignment;
+import in.ac.kiet.classfix.domain.TicketChannel;
 import in.ac.kiet.classfix.domain.TicketEvent;
 import in.ac.kiet.classfix.domain.TicketStatus;
 import in.ac.kiet.classfix.domain.User;
 import in.ac.kiet.classfix.domain.UserRole;
 import in.ac.kiet.classfix.domain.UserStatus;
+import in.ac.kiet.classfix.domain.WorkerAvailability;
+import in.ac.kiet.classfix.web.dto.AssignedWorkerResponse;
 import in.ac.kiet.classfix.repository.AttachmentRepository;
 import in.ac.kiet.classfix.repository.ClassroomAssignmentRepository;
 import in.ac.kiet.classfix.repository.TicketAssignmentRepository;
@@ -21,6 +24,7 @@ import in.ac.kiet.classfix.repository.UserRepository;
 import in.ac.kiet.classfix.security.ClassFixUserPrincipal;
 import in.ac.kiet.classfix.web.dto.AllowedTransitionResponse;
 import in.ac.kiet.classfix.web.dto.AttachmentResponse;
+import in.ac.kiet.classfix.web.dto.TicketAssignmentHistoryResponse;
 import in.ac.kiet.classfix.web.dto.TicketEventResponse;
 import in.ac.kiet.classfix.web.dto.TicketResponse;
 import in.ac.kiet.classfix.web.dto.TicketTransitionRequest;
@@ -28,13 +32,24 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class TicketLifecycleService {
+
+    static final Set<TicketStatus> DISPATCH_INCOMING = Set.of(
+            TicketStatus.SUBMITTED, TicketStatus.OPEN, TicketStatus.UNDER_REVIEW, TicketStatus.APPROVED,
+            TicketStatus.REOPENED, TicketStatus.REJECTED_RESOLUTION, TicketStatus.ESCALATED);
+    private static final Set<TicketStatus> REVIEWABLE_REPORTS = Set.of(
+            TicketStatus.SUBMITTED, TicketStatus.OPEN, TicketStatus.UNDER_REVIEW, TicketStatus.APPROVED);
+    private static final Set<TicketStatus> DISPATCH_REASSIGNABLE = Set.of(
+            TicketStatus.ASSIGNED, TicketStatus.IN_PROGRESS, TicketStatus.AWAITING_PARTS,
+            TicketStatus.ESCALATED, TicketStatus.REOPENED, TicketStatus.REJECTED_RESOLUTION);
 
     private final TicketRepository ticketRepository;
     private final TicketEventRepository ticketEventRepository;
@@ -76,7 +91,8 @@ public class TicketLifecycleService {
                 if (current == TicketStatus.SUBMITTED || current == TicketStatus.OPEN || current == TicketStatus.UNDER_REVIEW) {
                     transitions.add(new AllowedTransitionResponse(
                             TicketStatus.CANCELLED.name(), "Cancel Request", false, null, "destructive"));
-                } else if (current == TicketStatus.RESOLVED || current == TicketStatus.VERIFICATION_PENDING) {
+                } else if ((current == TicketStatus.RESOLVED && !dispatchRequired(ticket))
+                        || current == TicketStatus.VERIFICATION_PENDING) {
                     transitions.add(new AllowedTransitionResponse(
                             TicketStatus.VERIFIED.name(), "Confirm Fix", false, null, "primary"));
                     transitions.add(new AllowedTransitionResponse(
@@ -91,8 +107,24 @@ public class TicketLifecycleService {
                 }
             }
         } else if (role == UserRole.MAINTENANCE_WORKER) {
+            User worker = requireUser(principal.getId());
+            if (canDispatch(worker, ticket)) {
+                boolean assigned = ticketAssignmentRepository.findByTicket_IdAndEndedAtIsNull(ticketId).isPresent();
+                transitions.add(new AllowedTransitionResponse(TicketStatus.ASSIGNED.name(),
+                        assigned ? "Reassign Worker" : "Assign Worker", false, null, "primary"));
+            }
+            if (canRejectReport(worker, ticket)) {
+                transitions.add(new AllowedTransitionResponse(TicketStatus.REJECTED.name(),
+                        "Reject report", true, "Explain why this report cannot be dispatched.", "destructive"));
+            }
+            if (canReviewRepair(worker, ticket)) {
+                transitions.add(new AllowedTransitionResponse(TicketStatus.VERIFICATION_PENDING.name(),
+                        "Approve repair for CR verification", true, "Record what you checked.", "primary"));
+                transitions.add(new AllowedTransitionResponse(TicketStatus.REOPENED.name(),
+                        "Return to technician", true, "Explain what still needs repair.", "warning"));
+            }
             boolean isAssigned = ticketAssignmentRepository.existsByTicket_IdAndWorker_IdAndEndedAtIsNull(ticket.getId(), principal.getId());
-            if (isAssigned) {
+            if (isAssigned && !worker.isMaintenanceCoordinator()) {
                 if (current == TicketStatus.ASSIGNED) {
                     transitions.add(new AllowedTransitionResponse(
                             TicketStatus.IN_PROGRESS.name(), "Start Work", false, null, "primary"));
@@ -103,8 +135,11 @@ public class TicketLifecycleService {
                             TicketStatus.AWAITING_PARTS.name(), "Hold for Parts", true, "Specify required parts or materials...", "warning"));
                     transitions.add(new AllowedTransitionResponse(
                             TicketStatus.RESOLVED.name(), "Mark Resolved", true, "Describe the fix performed...", "primary"));
-                    transitions.add(new AllowedTransitionResponse(
-                            TicketStatus.VERIFICATION_PENDING.name(), "Request Verification", true, "Describe fix for CR verification...", "primary"));
+                    if (!dispatchRequired(ticket)) {
+                        transitions.add(new AllowedTransitionResponse(
+                                TicketStatus.VERIFICATION_PENDING.name(), "Request Verification", true,
+                                "Describe fix for CR verification...", "primary"));
+                    }
                     transitions.add(new AllowedTransitionResponse(
                             TicketStatus.ESCALATED.name(), "Escalate Issue", true, "Reason for escalation...", "destructive"));
                 } else if (current == TicketStatus.AWAITING_PARTS) {
@@ -124,103 +159,23 @@ public class TicketLifecycleService {
                             TicketStatus.IN_PROGRESS.name(), "Resume Work", false, null, "primary"));
                 }
             }
-        } else if (role == UserRole.ADMIN) {
-            if (current == TicketStatus.SUBMITTED || current == TicketStatus.OPEN) {
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.UNDER_REVIEW.name(), "Mark Under Review", false, null, "default"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.APPROVED.name(), "Approve Ticket", false, null, "primary"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.ASSIGNED.name(), "Assign Worker", false, null, "primary"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.REJECTED.name(), "Reject Ticket", true, "Reason for rejection...", "destructive"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.CANCELLED.name(), "Cancel Ticket", false, null, "destructive"));
-            } else if (current == TicketStatus.UNDER_REVIEW) {
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.APPROVED.name(), "Approve Ticket", false, null, "primary"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.ASSIGNED.name(), "Assign Worker", false, null, "primary"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.REJECTED.name(), "Reject Ticket", true, "Reason for rejection...", "destructive"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.CANCELLED.name(), "Cancel Ticket", false, null, "destructive"));
-            } else if (current == TicketStatus.APPROVED) {
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.ASSIGNED.name(), "Assign Worker", false, null, "primary"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.REJECTED.name(), "Reject Ticket", true, "Reason for rejection...", "destructive"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.CANCELLED.name(), "Cancel Ticket", false, null, "destructive"));
-            } else if (current == TicketStatus.ASSIGNED) {
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.IN_PROGRESS.name(), "Start Work", false, null, "primary"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.ASSIGNED.name(), "Reassign Worker", false, null, "default"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.ESCALATED.name(), "Escalate Issue", true, "Reason for escalation...", "destructive"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.CANCELLED.name(), "Cancel Ticket", false, null, "destructive"));
-            } else if (current == TicketStatus.IN_PROGRESS) {
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.AWAITING_PARTS.name(), "Hold for Parts", true, "Specify parts needed...", "warning"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.RESOLVED.name(), "Mark Resolved", true, "Describe the fix performed...", "primary"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.VERIFICATION_PENDING.name(), "Request Verification", true, "Describe fix...", "primary"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.ESCALATED.name(), "Escalate Issue", true, "Reason for escalation...", "destructive"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.ASSIGNED.name(), "Reassign Worker", false, null, "default"));
-            } else if (current == TicketStatus.AWAITING_PARTS) {
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.IN_PROGRESS.name(), "Resume Work", false, null, "primary"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.RESOLVED.name(), "Mark Resolved", true, "Describe the fix performed...", "primary"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.ESCALATED.name(), "Escalate Issue", true, "Reason for escalation...", "destructive"));
-            } else if (current == TicketStatus.RESOLVED || current == TicketStatus.VERIFICATION_PENDING) {
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.VERIFIED.name(), "Confirm Fix", false, null, "primary"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.CLOSED.name(), "Close Ticket", false, null, "default"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.REOPENED.name(), "Reopen Ticket", true, "Reason for reopening...", "destructive"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.ASSIGNED.name(), "Reassign Worker", false, null, "default"));
-            } else if (current == TicketStatus.REOPENED || current == TicketStatus.REJECTED_RESOLUTION) {
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.IN_PROGRESS.name(), "Resume Work", false, null, "primary"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.ASSIGNED.name(), "Reassign Worker", false, null, "default"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.ESCALATED.name(), "Escalate Issue", true, "Reason for escalation...", "destructive"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.CLOSED.name(), "Close Ticket", true, "Closure justification...", "default"));
-            } else if (current == TicketStatus.ESCALATED) {
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.ASSIGNED.name(), "Assign Specialist", false, null, "primary"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.IN_PROGRESS.name(), "Resume Work", false, null, "primary"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.CLOSED.name(), "Close Ticket", true, "Closure summary...", "default"));
-            } else if (current == TicketStatus.REJECTED) {
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.UNDER_REVIEW.name(), "Reconsider Ticket", false, null, "default"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.CLOSED.name(), "Close Ticket", false, null, "default"));
-            } else if (current == TicketStatus.VERIFIED) {
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.CLOSED.name(), "Close Ticket", false, null, "default"));
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.REOPENED.name(), "Reopen Ticket", true, "Reason for reopening...", "destructive"));
-            } else if (current == TicketStatus.CLOSED) {
-                transitions.add(new AllowedTransitionResponse(
-                        TicketStatus.REOPENED.name(), "Reopen Ticket", true, "Reason for reopening...", "warning"));
-            }
         }
-
         return transitions;
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MAINTENANCE_COORDINATOR')")
+    @Transactional(readOnly = true)
+    public List<TicketAssignmentHistoryResponse> getAssignmentHistory(ClassFixUserPrincipal principal, Long ticketId) {
+        Ticket ticket = requireVisibleTicket(principal, ticketId);
+        return ticketAssignmentRepository.findByTicket_IdOrderByAssignedAtDesc(ticket.getId()).stream()
+                .map(assignment -> new TicketAssignmentHistoryResponse(
+                        String.valueOf(assignment.getId()),
+                        assignment.getWorker().getDisplayName(),
+                        assignment.getWorker().getProfession(),
+                        assignment.getAssignedBy().getDisplayName(),
+                        assignment.getAssignedAt(),
+                        assignment.getEndedAt()))
+                .toList();
     }
 
     @Transactional
@@ -230,14 +185,23 @@ public class TicketLifecycleService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_target_status");
         }
 
-        Ticket ticket = requireVisibleTicket(principal, ticketId);
+        Ticket ticket = ticketRepository.findForUpdate(ticketId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ticket_not_found"));
+        checkVisibility(principal, ticket);
         TicketStatus current = ticket.getStatus();
         TicketStatus target = request.targetStatus();
         UserRole role = principal.getRole();
         User actor = requireUser(principal.getId());
 
-        // Validate role transition permissions and state machine rules
-        validateTransition(principal, ticket, current, target);
+        boolean dispatch = role == UserRole.MAINTENANCE_WORKER && target == TicketStatus.ASSIGNED
+                && canDispatch(actor, ticket);
+        boolean repairReview = role == UserRole.MAINTENANCE_WORKER && canReviewRepair(actor, ticket)
+                && (target == TicketStatus.VERIFICATION_PENDING || target == TicketStatus.REOPENED);
+        boolean reportRejection = role == UserRole.MAINTENANCE_WORKER && target == TicketStatus.REJECTED
+                && canRejectReport(actor, ticket);
+        if (!dispatch && !repairReview && !reportRejection) {
+            validateTransition(principal, ticket, current, target);
+        }
 
         // Enforce mandatory notes where required
         String note = request.note() == null ? "" : request.note().trim();
@@ -250,19 +214,20 @@ public class TicketLifecycleService {
 
         // Handle worker assignment if moving to ASSIGNED
         if (target == TicketStatus.ASSIGNED) {
-            if (role != UserRole.ADMIN) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
-            }
             if (request.workerId() == null || request.workerId().isBlank()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "worker_required");
             }
             Long workerUserId = parseId(request.workerId());
             User worker = userRepository.findById(workerUserId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_worker"));
-            if (worker.getRole() != UserRole.MAINTENANCE_WORKER || worker.getStatus() != UserStatus.ACTIVE) {
+            if (worker.getRole() != UserRole.MAINTENANCE_WORKER || worker.getStatus() != UserStatus.ACTIVE
+                    || worker.isMaintenanceCoordinator()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_worker");
             }
 
+            if (worker.getWorkerAvailability() == WorkerAvailability.UNAVAILABLE) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "worker_unavailable");
+            }
             assignedWorker = worker;
 
             // End any existing active assignment
@@ -313,16 +278,41 @@ public class TicketLifecycleService {
         // Dispatch in-app notifications
         if (target == TicketStatus.ASSIGNED) {
             notificationService.notifyTicketAssigned(ticket, assignedWorker, actor);
+            notificationService.notifyCoordinatorProgress(ticket, actor, "Ticket assigned",
+                    "Assigned to " + assignedWorker.getDisplayName() + ".");
         } else if (target == TicketStatus.IN_PROGRESS) {
             notificationService.notifyRepairStarted(ticket, actor);
+            notificationService.notifyCoordinatorProgress(ticket, actor,
+                    current == TicketStatus.AWAITING_PARTS ? "Repair resumed" : "Repair started", resolvedNote);
+        } else if (target == TicketStatus.AWAITING_PARTS) {
+            notificationService.notifyTicketAwaitingParts(ticket, actor, resolvedNote);
+        } else if (target == TicketStatus.RESOLVED && dispatchRequired(ticket)) {
+            notificationService.notifyRepairReadyForMaintenanceReview(ticket);
         } else if (target == TicketStatus.RESOLVED || target == TicketStatus.VERIFICATION_PENDING) {
             notificationService.notifyTicketResolved(ticket, actor, resolvedNote);
+            notificationService.notifyCoordinatorProgress(ticket, actor,
+                    target == TicketStatus.VERIFICATION_PENDING ? "Awaiting CR verification" : "Ticket resolved", resolvedNote);
+        } else if (target == TicketStatus.VERIFIED || (target == TicketStatus.CLOSED && role == UserRole.CR
+                && current != TicketStatus.VERIFIED)) {
+            User technician = ticketAssignmentRepository.findByTicket_IdOrderByAssignedAtDesc(ticket.getId())
+                    .stream().findFirst().map(TicketAssignment::getWorker).orElse(null);
+            notificationService.notifyRepairVerified(ticket, actor, technician);
         } else if (target == TicketStatus.REOPENED || target == TicketStatus.REJECTED_RESOLUTION) {
             User activeWorker = ticketAssignmentRepository.findByTicket_IdAndEndedAtIsNull(ticket.getId())
                     .map(TicketAssignment::getWorker).orElse(null);
             notificationService.notifyTicketReopened(ticket, actor, resolvedNote, activeWorker);
         } else if (target == TicketStatus.ESCALATED) {
             notificationService.notifyTicketEscalated(ticket, actor, resolvedNote);
+        } else {
+            String update = switch (target) {
+                case UNDER_REVIEW -> "Ticket under review";
+                case APPROVED -> "Ticket approved";
+                case REJECTED -> "Ticket rejected";
+                case CLOSED -> "Ticket closed";
+                case CANCELLED -> "Ticket cancelled";
+                default -> "Ticket status updated";
+            };
+            notificationService.notifyCoordinatorProgress(ticket, actor, update, resolvedNote);
         }
 
         return toResponse(ticket);
@@ -342,6 +332,9 @@ public class TicketLifecycleService {
                 }
                 return;
             }
+            if (current == TicketStatus.RESOLVED && dispatchRequired(ticket)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "maintenance_review_pending");
+            }
             if (target == TicketStatus.VERIFIED || target == TicketStatus.CLOSED) {
                 if (current != TicketStatus.RESOLVED && current != TicketStatus.VERIFICATION_PENDING && current != TicketStatus.VERIFIED) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "invalid_ticket_transition");
@@ -360,6 +353,9 @@ public class TicketLifecycleService {
 
         // 2. Role: MAINTENANCE_WORKER
         if (role == UserRole.MAINTENANCE_WORKER) {
+            if (principal.isMaintenanceCoordinator()) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
+            }
             // Worker cannot perform CR or Admin actions
             if (target == TicketStatus.VERIFIED || target == TicketStatus.APPROVED || target == TicketStatus.UNDER_REVIEW || target == TicketStatus.REJECTED) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
@@ -384,6 +380,9 @@ public class TicketLifecycleService {
                 }
                 return;
             }
+            if (target == TicketStatus.VERIFICATION_PENDING && dispatchRequired(ticket)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "maintenance_review_required");
+            }
             if (target == TicketStatus.RESOLVED || target == TicketStatus.VERIFICATION_PENDING) {
                 if (current != TicketStatus.IN_PROGRESS && current != TicketStatus.AWAITING_PARTS) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "invalid_ticket_transition");
@@ -399,85 +398,6 @@ public class TicketLifecycleService {
                 return;
             }
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
-        }
-
-        // 3. Role: ADMIN
-        if (role == UserRole.ADMIN) {
-            if (target == TicketStatus.UNDER_REVIEW) {
-                if (current != TicketStatus.SUBMITTED && current != TicketStatus.OPEN && current != TicketStatus.REJECTED) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "invalid_ticket_transition");
-                }
-                return;
-            }
-            if (target == TicketStatus.APPROVED) {
-                if (current != TicketStatus.SUBMITTED && current != TicketStatus.OPEN && current != TicketStatus.UNDER_REVIEW) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "invalid_ticket_transition");
-                }
-                return;
-            }
-            if (target == TicketStatus.ASSIGNED) {
-                if (current == TicketStatus.CLOSED || current == TicketStatus.CANCELLED) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "invalid_ticket_transition");
-                }
-                return;
-            }
-            if (target == TicketStatus.REJECTED) {
-                if (current != TicketStatus.SUBMITTED && current != TicketStatus.OPEN && current != TicketStatus.UNDER_REVIEW && current != TicketStatus.APPROVED) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "invalid_ticket_transition");
-                }
-                return;
-            }
-            if (target == TicketStatus.CANCELLED) {
-                if (current == TicketStatus.CLOSED || current == TicketStatus.CANCELLED) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "invalid_ticket_transition");
-                }
-                return;
-            }
-            if (target == TicketStatus.IN_PROGRESS) {
-                if (current != TicketStatus.ASSIGNED && current != TicketStatus.AWAITING_PARTS
-                        && current != TicketStatus.REOPENED && current != TicketStatus.REJECTED_RESOLUTION
-                        && current != TicketStatus.ESCALATED) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "invalid_ticket_transition");
-                }
-                return;
-            }
-            if (target == TicketStatus.AWAITING_PARTS) {
-                if (current != TicketStatus.IN_PROGRESS) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "invalid_ticket_transition");
-                }
-                return;
-            }
-            if (target == TicketStatus.RESOLVED || target == TicketStatus.VERIFICATION_PENDING) {
-                if (current != TicketStatus.IN_PROGRESS && current != TicketStatus.AWAITING_PARTS) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "invalid_ticket_transition");
-                }
-                return;
-            }
-            if (target == TicketStatus.ESCALATED) {
-                if (current != TicketStatus.ASSIGNED && current != TicketStatus.IN_PROGRESS
-                        && current != TicketStatus.AWAITING_PARTS
-                        && current != TicketStatus.REOPENED && current != TicketStatus.REJECTED_RESOLUTION) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "invalid_ticket_transition");
-                }
-                return;
-            }
-            if (target == TicketStatus.VERIFIED) {
-                if (current != TicketStatus.RESOLVED && current != TicketStatus.VERIFICATION_PENDING) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "invalid_ticket_transition");
-                }
-                return;
-            }
-            if (target == TicketStatus.CLOSED) {
-                return;
-            }
-            if (target == TicketStatus.REOPENED || target == TicketStatus.REJECTED_RESOLUTION) {
-                if (current != TicketStatus.RESOLVED && current != TicketStatus.VERIFICATION_PENDING
-                        && current != TicketStatus.VERIFIED && current != TicketStatus.CLOSED) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "invalid_ticket_transition");
-                }
-                return;
-            }
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "invalid_ticket_transition");
         }
 
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
@@ -539,24 +459,64 @@ public class TicketLifecycleService {
         Ticket ticket = ticketRepository
                 .findById(ticketId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ticket_not_found"));
-        if (principal.getRole() == UserRole.ADMIN) {
-            return ticket;
+        checkVisibility(principal, ticket);
+        return ticket;
+    }
+
+    private void checkVisibility(ClassFixUserPrincipal principal, Ticket ticket) {
+        if (principal.canManageCampus()) {
+            return;
         }
         if (principal.getRole() == UserRole.CR && ticket.getReporter().getId().equals(principal.getId())) {
-            return ticket;
+            return;
         }
         if (principal.getRole() == UserRole.MAINTENANCE_WORKER) {
-            if (ticketAssignmentRepository.existsByTicket_IdAndWorker_Id(ticket.getId(), principal.getId())) {
-                return ticket;
+            User worker = requireUser(principal.getId());
+            if (worker.getStatus() != UserStatus.ACTIVE) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
+            }
+            if (ticketAssignmentRepository.existsByTicket_IdAndWorker_Id(ticket.getId(), principal.getId())
+                    || canDispatch(worker, ticket)
+                    || canReviewRepair(worker, ticket)
+                    || (worker.canDispatchMaintenance() && ticket.getChannel() == TicketChannel.STANDARD
+                    && ticketAssignmentRepository.existsByTicket_IdAndAssignedBy_Id(ticket.getId(), worker.getId()))) {
+                return;
             }
             boolean isClaimable = (ticket.getStatus() == TicketStatus.APPROVED)
                     || (ticket.getStatus() == TicketStatus.SUBMITTED && ticket.getChannel() == in.ac.kiet.classfix.domain.TicketChannel.QUICKFIX);
-            if (isClaimable && ticketAssignmentRepository.findByTicket_IdAndEndedAtIsNull(ticket.getId()).isEmpty()) {
-                return ticket;
+            if (isClaimable && !dispatchRequired(ticket) && ticketAssignmentRepository.findByTicket_IdAndEndedAtIsNull(ticket.getId()).isEmpty()) {
+                return;
             }
         }
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
+    }
 
+    boolean dispatchRequired(Ticket ticket) {
+        return ticket.getChannel() == TicketChannel.STANDARD && hasActiveCoordinators();
+    }
+
+    boolean hasActiveCoordinators() {
+        return userRepository.existsByRoleAndStatusAndMaintenanceCoordinatorTrue(
+                UserRole.MAINTENANCE_WORKER, UserStatus.ACTIVE);
+    }
+
+    private boolean canRejectReport(User coordinator, Ticket ticket) {
+        return REVIEWABLE_REPORTS.contains(ticket.getStatus()) && canDispatch(coordinator, ticket);
+    }
+
+    private boolean canReviewRepair(User coordinator, Ticket ticket) {
+        return coordinator.canDispatchMaintenance()
+                && ticket.getChannel() == TicketChannel.STANDARD
+                && ticket.getStatus() == TicketStatus.RESOLVED;
+    }
+
+    private boolean canDispatch(User coordinator, Ticket ticket) {
+        if (!coordinator.canDispatchMaintenance() || ticket.getChannel() != TicketChannel.STANDARD) {
+            return false;
+        }
+        Optional<TicketAssignment> assignment = ticketAssignmentRepository.findByTicket_IdAndEndedAtIsNull(ticket.getId());
+        return assignment.map(active -> DISPATCH_REASSIGNABLE.contains(ticket.getStatus()))
+                .orElseGet(() -> DISPATCH_INCOMING.contains(ticket.getStatus()));
     }
 
     private boolean isReporter(Ticket ticket, Long userId) {
@@ -612,6 +572,8 @@ public class TicketLifecycleService {
         String assignedWorkerId = activeAssignment.map(a -> String.valueOf(a.getWorker().getId())).orElse(null);
         String assignedWorkerName = activeAssignment.map(a -> a.getWorker().getDisplayName()).orElse(null);
 
+        AssignedWorkerResponse assignedWorker = assignedWorkerSummary(ticket.getId(), activeAssignment).orElse(null);
+
         List<AttachmentResponse> attachments = attachmentRepository.findByTicket_IdOrderByCreatedAtAsc(ticket.getId()).stream()
                 .map(a -> new AttachmentResponse(
                         String.valueOf(a.getId()),
@@ -647,7 +609,19 @@ public class TicketLifecycleService {
                 created == null ? null : created.toString(),
                 updated == null ? null : updated.toString(),
                 events,
-                attachments);
+                attachments,
+                assignedWorker);
+    }
+
+    Optional<AssignedWorkerResponse> assignedWorkerSummary(Long ticketId) {
+        return assignedWorkerSummary(ticketId, ticketAssignmentRepository.findByTicket_IdAndEndedAtIsNull(ticketId));
+    }
+
+    private Optional<AssignedWorkerResponse> assignedWorkerSummary(Long ticketId, Optional<TicketAssignment> active) {
+        return active.or(() -> ticketAssignmentRepository.findFirstByTicket_IdOrderByAssignedAtDescIdDesc(ticketId))
+                .map(assignment -> new AssignedWorkerResponse(String.valueOf(assignment.getWorker().getId()),
+                        assignment.getWorker().getDisplayName(), assignment.getWorker().getProfession(),
+                        assignment.getAssignedAt() == null ? null : assignment.getAssignedAt().toString()));
     }
 
     public static TicketEventResponse toEventResponse(TicketEvent event) {

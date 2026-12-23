@@ -24,7 +24,8 @@ public record TicketResponse(
         String createdAt,
         String updatedAt,
         List<TicketEventResponse> events,
-        List<AttachmentResponse> attachments) {
+        List<AttachmentResponse> attachments,
+        AssignedWorkerResponse assignedWorker) {
 
     public TicketResponse(
             String id,
@@ -61,6 +62,7 @@ public record TicketResponse(
                 createdAt,
                 updatedAt,
                 events,
-                List.of());
+                List.of(),
+                null);
     }
 }

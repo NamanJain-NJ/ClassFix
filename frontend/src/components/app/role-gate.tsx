@@ -6,7 +6,11 @@ import { ErrorState } from "@/components/feedback/states";
 import type { UserRole } from "@/lib/auth/roles";
 import { canAccessPath, navItemForPath } from "@/lib/nav/app-nav";
 
-export function RoleGate({ role, children }: { role: UserRole; children: ReactNode }) {
+export function RoleGate({ role, maintenanceCoordinator, children }: {
+  role: UserRole;
+  maintenanceCoordinator?: boolean;
+  children: ReactNode;
+}) {
   const pathname = usePathname();
   const item = navItemForPath(pathname);
 
@@ -19,7 +23,7 @@ export function RoleGate({ role, children }: { role: UserRole; children: ReactNo
     );
   }
 
-  if (!canAccessPath(role, pathname)) {
+  if (!canAccessPath(role, pathname, maintenanceCoordinator)) {
     return (
       <ErrorState
         title="Not authorized"

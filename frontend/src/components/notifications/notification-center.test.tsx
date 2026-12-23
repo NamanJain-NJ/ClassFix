@@ -69,6 +69,22 @@ describe("NotificationCenter", () => {
     });
   });
 
+  it("refreshes the bell without opening the panel when the window regains focus", async () => {
+    let unreadCount = 1;
+    vi.mocked(apiFetch).mockImplementation(async () =>
+      Response.json({ unreadCount }),
+    );
+
+    render(<NotificationCenter />);
+    expect(await screen.findByRole("button", { name: "Notifications (1 unread)" })).toBeInTheDocument();
+
+    unreadCount = 3;
+    fireEvent(window, new Event("focus"));
+
+    expect(await screen.findByRole("button", { name: "Notifications (3 unread)" })).toBeInTheDocument();
+    expect(apiFetch).not.toHaveBeenCalledWith("/api/notifications");
+  });
+
   it("renders bell trigger with unread count badge", async () => {
     render(<NotificationCenter />);
 
@@ -79,18 +95,21 @@ describe("NotificationCenter", () => {
     });
   });
 
-  it("opens drawer and displays notifications list", async () => {
+  it("opens a floating panel and closes it from the header", async () => {
     render(<NotificationCenter />);
 
     const trigger = screen.getByRole("button", { name: /Notifications/i });
     fireEvent.click(trigger);
 
     await waitFor(() => {
-      expect(screen.getByText("Notifications")).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "Notifications" })).toBeInTheDocument();
       expect(screen.getByText("Ticket Submitted: #101")).toBeInTheDocument();
       expect(screen.getByText("Technician Assigned: #101")).toBeInTheDocument();
       expect(screen.getAllByText("201").length).toBeGreaterThan(0);
     });
+
+    fireEvent.click(screen.getByRole("button", { name: "Close notifications" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Notifications" })).not.toBeInTheDocument());
   });
 
   it("filters unread notifications when clicking Unread tab", async () => {

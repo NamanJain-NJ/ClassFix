@@ -16,4 +16,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<User> findByRoleOrderByDisplayNameAsc(UserRole role);
 
     List<User> findByRoleAndStatus(UserRole role, UserStatus status);
+
+    boolean existsByRoleAndStatusAndMaintenanceCoordinatorTrue(UserRole role, UserStatus status);
 }

@@ -1,26 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import {
-  AlertCircle,
-  KeyRound,
-  MoreHorizontal,
-  Plus,
-  RotateCcw,
-  Search,
-  Shield,
-  ShieldAlert,
-  ShieldCheck,
-  UserCheck,
-  UserPlus,
-  Users,
-  UserX,
-  Wrench,
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertCircle, KeyRound, Search, Shield, UserPlus } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -40,10 +24,20 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ConfirmationDialog } from "@/components/feedback/confirmation-dialog";
-import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/states";
+import { ErrorState, LoadingState } from "@/components/feedback/states";
+import { useLiveRefresh } from "@/lib/hooks/use-live-refresh";
 import { apiFetch, ensureCsrfCookie } from "@/lib/api";
 import { notify } from "@/lib/notify";
-import type { AdminUserRole, AdminUserStatus, CreateUserPayload, UserDetailRecord } from "@/lib/admin/types";
+import { WorkerDetails } from "@/components/admin/worker-details";
+import { WorkerProfileFields } from "@/components/admin/worker-profile-fields";
+import { AVAILABILITY_LABELS, type WorkerAvailability } from "@/lib/worker/professions";
+import type {
+  AdminUserRole,
+  AdminUserStatus,
+  CreateUserPayload,
+  UserDetailRecord,
+  WorkerProfile,
+} from "@/lib/admin/types";
 
 function displayInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -58,15 +52,43 @@ const ROLE_DISPLAY_NAMES: Record<AdminUserRole, string> = {
   ADMIN: "Administrator",
 };
 
-export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: string }) {
+export function AdminUserManagementPanel({
+  currentUserId,
+  workerDirectory = false,
+  canDesignateCoordinators = true,
+  initialWorkerId,
+}: {
+  currentUserId?: string;
+  workerDirectory?: boolean;
+  canDesignateCoordinators?: boolean;
+  initialWorkerId?: string;
+}) {
   const [users, setUsers] = useState<UserDetailRecord[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Filters
-  const [selectedRole, setSelectedRole] = useState<string>("ALL");
+  const [accountRole, setAccountRole] = useState("ALL");
+  const selectedRole = workerDirectory ? "MAINTENANCE_WORKER" : accountRole;
   const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+
+  const [professionFilter, setProfessionFilter] = useState("");
+  const [availabilityFilter, setAvailabilityFilter] = useState<WorkerAvailability | "">(
+    "",
+  );
+  const [viewingWorkerId, setViewingWorkerId] = useState(initialWorkerId);
+  const viewingWorker = users?.find(
+    (user) => user.role === "MAINTENANCE_WORKER" && user.id === viewingWorkerId,
+  );
+  const [editProfile, setEditProfile] = useState<WorkerProfile>({});
+  const professions = [
+    ...new Set(
+      users?.flatMap((user) =>
+        user.role === "MAINTENANCE_WORKER" && user.profession ? [user.profession] : [],
+      ),
+    ),
+  ].sort();
 
   // Create User Modal
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -97,44 +119,89 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
   const [resetError, setResetError] = useState<string | null>(null);
   const [isResetting, setIsResetting] = useState(false);
 
-  async function loadUsers() {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await apiFetch("/api/admin/users");
-      if (!res.ok) {
-        throw new Error("Could not load users list.");
-      }
-      const data = (await res.json()) as UserDetailRecord[];
-      setUsers(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load users.");
-    } finally {
-      setLoading(false);
-    }
-  }
+  const usersEndpoint = workerDirectory
+    ? "/api/admin/users?role=MAINTENANCE_WORKER"
+    : "/api/admin/users";
+
+  const loadUsers = useCallback(
+    (signal?: AbortSignal) =>
+      apiFetch(usersEndpoint, { signal })
+        .then(async (res) => {
+          if (!res.ok)
+            throw new Error(
+              workerDirectory ? "Could not load workers." : "Could not load users.",
+            );
+          const data = (await res.json()) as UserDetailRecord[];
+          if (!signal?.aborted) {
+            setUsers(
+              workerDirectory
+                ? data.filter((user) => user.role === "MAINTENANCE_WORKER" && !user.maintenanceCoordinator)
+                : data.filter((user) => user.role !== "MAINTENANCE_WORKER" || user.maintenanceCoordinator),
+            );
+            setError(null);
+          }
+        })
+        .catch((failure: unknown) => {
+          if (!signal?.aborted)
+            setError(
+              failure instanceof Error ? failure.message : "Could not load accounts.",
+            );
+        })
+        .finally(() => {
+          if (!signal?.aborted) setLoading(false);
+        }),
+    [usersEndpoint, workerDirectory],
+  );
 
   useEffect(() => {
-    void loadUsers();
-  }, []);
+    const controller = new AbortController();
+    void loadUsers(controller.signal);
+    return () => controller.abort();
+  }, [loadUsers]);
+
+  useLiveRefresh(loadUsers, {
+    paused: loading || isCreateOpen || Boolean(editingUser || statusTargetUser || resetTargetUser),
+    scope: usersEndpoint,
+  });
 
   const filteredUsers = useMemo(() => {
     if (!users) return [];
     return users.filter((u) => {
       if (selectedRole !== "ALL" && u.role !== selectedRole) return false;
       if (selectedStatus !== "ALL" && u.status !== selectedStatus) return false;
+      if (workerDirectory) {
+        if (professionFilter && (u.profession ?? "__unset") !== professionFilter)
+          return false;
+        const availability = u.status === "ACTIVE" ? u.workerAvailability : "UNAVAILABLE";
+        if (availabilityFilter && (availability ?? "AVAILABLE") !== availabilityFilter)
+          return false;
+      }
       if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
+        const query = searchQuery.trim().toLowerCase();
         const matchesName = u.displayName.toLowerCase().includes(query);
         const matchesEmail = u.email.toLowerCase().includes(query);
         const matchesClassroom = u.assignedClassroomCodes.some((code) =>
-          code.toLowerCase().includes(query)
+          code.toLowerCase().includes(query),
         );
-        if (!matchesName && !matchesEmail && !matchesClassroom) return false;
+        const matchesProfile =
+          workerDirectory &&
+          [u.id, u.employeeId, u.profession, u.maintenanceUnit].some((field) =>
+            field?.toLowerCase().includes(query),
+          );
+        if (!matchesName && !matchesEmail && !matchesClassroom && !matchesProfile)
+          return false;
       }
       return true;
     });
-  }, [users, selectedRole, selectedStatus, searchQuery]);
+  }, [
+    users,
+    selectedRole,
+    selectedStatus,
+    searchQuery,
+    professionFilter,
+    availabilityFilter,
+    workerDirectory,
+  ]);
 
   // Handle Create User
   async function handleCreateUser(e: React.FormEvent) {
@@ -181,6 +248,14 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
     setEditingUser(user);
     setEditDisplayName(user.displayName);
     setEditRole(user.role);
+    setEditProfile({
+      profession: user.profession,
+      employeeId: user.employeeId,
+      contactNumber: user.contactNumber,
+      maintenanceUnit: user.maintenanceUnit,
+      workerAvailability: user.workerAvailability,
+      maintenanceCoordinator: canDesignateCoordinators ? user.maintenanceCoordinator : undefined,
+    });
     setEditError(null);
   }
 
@@ -198,6 +273,7 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
         body: JSON.stringify({
           displayName: editDisplayName.trim(),
           role: editRole,
+          ...(workerDirectory || editingUser.maintenanceCoordinator ? editProfile : {}),
         }),
       });
 
@@ -224,7 +300,8 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
     if (!statusTargetUser) return;
     setStatusError(null);
 
-    const nextStatus: AdminUserStatus = statusTargetUser.status === "ACTIVE" ? "DISABLED" : "ACTIVE";
+    const nextStatus: AdminUserStatus =
+      statusTargetUser.status === "ACTIVE" ? "DISABLED" : "ACTIVE";
 
     try {
       setIsTogglingStatus(true);
@@ -273,10 +350,13 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
     try {
       setIsResetting(true);
       await ensureCsrfCookie();
-      const res = await apiFetch(`/api/admin/users/${resetTargetUser.id}/reset-password`, {
-        method: "POST",
-        body: JSON.stringify({ newPassword }),
-      });
+      const res = await apiFetch(
+        `/api/admin/users/${resetTargetUser.id}/reset-password`,
+        {
+          method: "POST",
+          body: JSON.stringify({ newPassword }),
+        },
+      );
 
       if (!res.ok) {
         throw new Error("Failed to reset password.");
@@ -295,8 +375,21 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
     }
   }
 
+  const supportsDispatch =
+    !users?.length || users.some((user) => "maintenanceCoordinator" in user);
+  const workerProfilesUnavailable =
+    workerDirectory &&
+    Boolean(users?.length) &&
+    !users?.some((user) => "profession" in user);
+
   if (loading && !users) {
-    return <LoadingState label="Loading campus accounts..." />;
+    return (
+      <LoadingState
+        label={
+          workerDirectory ? "Loading maintenance workers…" : "Loading campus accounts…"
+        }
+      />
+    );
   }
 
   if (error && !users) {
@@ -304,193 +397,318 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
   }
 
   return (
-    <div className="space-y-6" data-testid="admin-user-management-panel">
+    <div
+      className="space-y-6"
+      data-testid={workerDirectory ? "worker-directory" : "admin-user-management-panel"}
+    >
+      {workerProfilesUnavailable && (
+        <p
+          role="status"
+          className="bg-card text-muted-foreground rounded-lg border p-4 text-sm"
+        >
+          Worker profiles require the updated ClassFix backend. Account names are
+          available from the current server.
+        </p>
+      )}
       {/* Header and Controls */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        {/* Role Tabs */}
-        <div className="flex flex-wrap gap-1 rounded-lg border border-border bg-muted/40 p-1">
-          <Button
-            type="button"
-            size="sm"
-            variant={selectedRole === "ALL" ? "default" : "ghost"}
-            onClick={() => setSelectedRole("ALL")}
-            className="text-xs h-8"
-          >
-            All Accounts
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={selectedRole === "CR" ? "default" : "ghost"}
-            onClick={() => setSelectedRole("CR")}
-            className="text-xs h-8"
-          >
-            Class Reps (CR)
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={selectedRole === "MAINTENANCE_WORKER" ? "default" : "ghost"}
-            onClick={() => setSelectedRole("MAINTENANCE_WORKER")}
-            className="text-xs h-8"
-          >
-            Maintenance Staff
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={selectedRole === "ADMIN" ? "default" : "ghost"}
-            onClick={() => setSelectedRole("ADMIN")}
-            className="text-xs h-8"
-          >
-            Admins
-          </Button>
-        </div>
+        {!workerDirectory && (
+          <div className="border-border bg-muted/40 flex flex-wrap gap-1 rounded-lg border p-1">
+            <Button
+              type="button"
+              size="sm"
+              variant={selectedRole === "ALL" ? "default" : "ghost"}
+              onClick={() => setAccountRole("ALL")}
+              className="h-8 text-xs"
+            >
+              All Users
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={selectedRole === "CR" ? "default" : "ghost"}
+              onClick={() => setAccountRole("CR")}
+              className="h-8 text-xs"
+            >
+              Class Reps (CR)
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={selectedRole === "MAINTENANCE_WORKER" ? "default" : "ghost"}
+              onClick={() => setAccountRole("MAINTENANCE_WORKER")}
+              className="h-8 text-xs"
+            >
+              Coordinators
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={selectedRole === "ADMIN" ? "default" : "ghost"}
+              onClick={() => setAccountRole("ADMIN")}
+              className="h-8 text-xs"
+            >
+              Admins
+            </Button>
+          </div>
+        )}
 
         {/* Create User Button */}
         <Button
           type="button"
+          disabled={workerProfilesUnavailable}
           onClick={() => {
+            setCreateForm({
+              displayName: "",
+              email: "",
+              password: "",
+              role: workerDirectory ? "MAINTENANCE_WORKER" : "CR",
+            });
             setCreateError(null);
             setIsCreateOpen(true);
           }}
-          className="gap-1.5 shrink-0"
+          className="shrink-0 gap-1.5"
         >
           <UserPlus className="h-4 w-4" />
-          Create User
+          {workerDirectory ? "Add Worker" : "Create User"}
         </Button>
       </div>
 
+      {error && <ErrorState description={error} onRetry={() => void loadUsers()} />}
+
       {/* Filter and Search Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+        <div className="relative max-w-sm flex-1">
+          <Search className="text-muted-foreground absolute top-2.5 left-2.5 h-4 w-4" />
           <Input
             type="search"
-            placeholder="Search by name, email, or room..."
+            aria-label={workerDirectory ? "Search workers" : "Search users"}
+            placeholder={
+              workerDirectory
+                ? "Search name, profession, or ID"
+                : "Search by name, email, or room…"
+            }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 h-9"
+            className="h-9 pl-9"
           />
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">Status:</span>
+          <span className="text-muted-foreground text-xs">Status:</span>
           <select
             value={selectedStatus}
             aria-label="Filter users by status"
             onChange={(e) => setSelectedStatus(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
+            className="border-input bg-background focus:ring-ring h-9 rounded-md border px-3 py-1 text-xs shadow-xs focus:ring-1 focus:outline-none"
           >
             <option value="ALL">All Statuses</option>
             <option value="ACTIVE">Active Only</option>
-            <option value="DISABLED">Disabled Only</option>
+            <option value="DISABLED">
+              {workerDirectory ? "Inactive Only" : "Disabled Only"}
+            </option>
           </select>
         </div>
       </div>
 
+      {workerDirectory && (
+        <div className="flex flex-wrap gap-3">
+          <select
+            aria-label="Filter by profession"
+            value={professionFilter}
+            onChange={(event) => setProfessionFilter(event.target.value)}
+            className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+          >
+            <option value="">All professions</option>
+            <option value="__unset">Profession not set</option>
+            {professions.map((profession) => (
+              <option key={profession}>{profession}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by availability"
+            value={availabilityFilter}
+            onChange={(event) =>
+              setAvailabilityFilter(event.target.value as WorkerAvailability | "")
+            }
+            className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+          >
+            <option value="">All availability</option>
+            {Object.entries(AVAILABILITY_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {/* Users Table */}
-      <div className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
+      <div className="border-border bg-card overflow-hidden rounded-xl border shadow-xs">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-[300px]">User</TableHead>
-              <TableHead>Role</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Assignments & Workload</TableHead>
+              <TableHead className="w-[300px]">
+                {workerDirectory ? "Worker" : "User"}
+              </TableHead>
+              <TableHead>{workerDirectory ? "Profession" : "Role"}</TableHead>
+              {workerDirectory && <TableHead>Availability</TableHead>}
+              <TableHead>Account status</TableHead>
+              <TableHead>
+                {workerDirectory ? "Assigned tickets" : "Assignments & Workload"}
+              </TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredUsers.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="h-32 text-center text-muted-foreground">
-                  No users found matching your filters.
+                <TableCell
+                  colSpan={workerDirectory ? 6 : 5}
+                  className="text-muted-foreground h-32 text-center"
+                >
+                  {workerDirectory
+                    ? "No workers match your filters."
+                    : "No users match your filters."}
                 </TableCell>
               </TableRow>
             ) : (
               filteredUsers.map((user) => {
                 const isSelf = currentUserId === user.id;
+                const leadership = user.role === "ADMIN" || user.maintenanceCoordinator;
                 return (
-                  <TableRow key={user.id} data-testid={`user-row-${user.id}`}>
+                  <TableRow key={user.id} data-testid={`user-row-${user.id}`}
+                    className={leadership ? "bg-primary/5 hover:bg-primary/10" : undefined}>
                     <TableCell>
                       <div className="flex items-center gap-3">
-                        <Avatar className="h-9 w-9 border border-border">
-                          <AvatarFallback className="text-xs font-semibold bg-muted">
+                        <Avatar className="border-border h-9 w-9 border">
+                          <AvatarFallback className="bg-muted text-xs font-semibold">
                             {displayInitials(user.displayName)}
                           </AvatarFallback>
                         </Avatar>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-medium text-sm text-foreground truncate">
+                            <span className="text-foreground truncate text-sm font-medium">
                               {user.displayName}
                             </span>
                             {isSelf && (
-                              <Badge variant="outline" className="text-[10px] px-1 py-0 border-primary text-primary">
+                              <Badge
+                                variant="outline"
+                                className="border-primary text-primary px-1 py-0 text-[10px]"
+                              >
                                 You
                               </Badge>
                             )}
                           </div>
-                          <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+                          <p className="text-muted-foreground truncate text-xs">
+                            {user.email}
+                          </p>
+                          {workerDirectory && (
+                            <>
+                              {user.contactNumber && (
+                                <p className="text-muted-foreground text-xs">
+                                  {user.contactNumber}
+                                </p>
+                              )}
+                              <p className="text-muted-foreground text-xs">
+                                Worker #{user.id}
+                                {user.employeeId && ` · Employee ID ${user.employeeId}`}
+                              </p>
+                            </>
+                          )}
                         </div>
                       </div>
                     </TableCell>
 
                     <TableCell>
-                      <Badge
-                        variant={
-                          user.role === "ADMIN"
-                            ? "default"
-                            : user.role === "MAINTENANCE_WORKER"
-                            ? "secondary"
-                            : "outline"
-                        }
-                        className="text-xs font-medium"
-                      >
-                        {user.role === "ADMIN" && <Shield className="mr-1 h-3 w-3" />}
-                        {user.role === "MAINTENANCE_WORKER" && <Wrench className="mr-1 h-3 w-3" />}
-                        {ROLE_DISPLAY_NAMES[user.role]}
-                      </Badge>
+                      {workerDirectory ? (
+                        <div className="space-y-1">
+                          <p className="text-sm font-medium">
+                            {user.profession || "Profession not set"}
+                          </p>
+                          {user.maintenanceUnit && (
+                            <p className="text-muted-foreground text-xs">
+                              {user.maintenanceUnit}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <Badge
+                          variant={leadership ? "default" : "outline"}
+                          className="text-xs font-medium"
+                        >
+                          {leadership && <Shield className="mr-1 h-3 w-3" aria-hidden="true" />}
+                          {user.maintenanceCoordinator ? "Maintenance Coordinator" : ROLE_DISPLAY_NAMES[user.role]}
+                        </Badge>
+                      )}
                     </TableCell>
+
+                    {workerDirectory && (
+                      <TableCell>
+                        <Badge variant="outline">
+                          {
+                            AVAILABILITY_LABELS[
+                              user.status === "ACTIVE"
+                                ? (user.workerAvailability ?? "AVAILABLE")
+                                : "UNAVAILABLE"
+                            ]
+                          }
+                        </Badge>
+                      </TableCell>
+                    )}
 
                     <TableCell>
                       <Badge
                         variant={user.status === "ACTIVE" ? "outline" : "destructive"}
                         className={
                           user.status === "ACTIVE"
-                            ? "text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-400 dark:bg-emerald-950/40 dark:border-emerald-800"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400"
                             : ""
                         }
                       >
-                        {user.status === "ACTIVE" ? "Active" : "Disabled"}
+                        {user.status === "ACTIVE"
+                          ? "Active"
+                          : workerDirectory
+                            ? "Inactive"
+                            : "Disabled"}
                       </Badge>
                     </TableCell>
 
                     <TableCell>
-                      {user.role === "CR" ? (
+                      {workerDirectory ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="font-medium"
+                          aria-label={`View ${user.displayName}'s assigned tickets`}
+                          onClick={() => setViewingWorkerId(user.id)}
+                        >
+                          {user.activeTicketCount} active
+                        </Button>
+                      ) : user.role === "CR" ? (
                         user.assignedClassroomCodes.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
                             {user.assignedClassroomCodes.map((code) => (
                               <span
                                 key={code}
-                                className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-foreground border border-border"
+                                className="bg-muted text-foreground border-border inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium"
                               >
                                 Room {code}
                               </span>
                             ))}
                           </div>
                         ) : (
-                          <span className="text-xs text-muted-foreground italic">No assigned room</span>
-                        )
-                      ) : user.role === "MAINTENANCE_WORKER" ? (
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-semibold text-foreground">
-                            {user.activeTicketCount}
+                          <span className="text-muted-foreground text-xs italic">
+                            No assigned room
                           </span>
-                          <span className="text-xs text-muted-foreground">active work orders</span>
-                        </div>
+                        )
                       ) : (
-                        <span className="text-xs text-muted-foreground">System Administrator</span>
+                        <span className="text-muted-foreground text-xs">
+                          {user.role === "ADMIN"
+                            ? "System Administrator"
+                            : "Maintenance team lead"}
+                        </span>
                       )}
                     </TableCell>
 
@@ -500,11 +718,23 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
                           type="button"
                           variant="ghost"
                           size="sm"
+                          disabled={workerProfilesUnavailable}
                           onClick={() => openEditModal(user)}
                           className="h-8 text-xs"
                         >
                           Edit
                         </Button>
+                        {workerDirectory && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 text-xs"
+                            onClick={() => setViewingWorkerId(user.id)}
+                          >
+                            View
+                          </Button>
+                        )}
 
                         <Button
                           type="button"
@@ -515,7 +745,7 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
                             setNewPassword("");
                             setResetError(null);
                           }}
-                          className="h-8 text-xs gap-1"
+                          className="h-8 gap-1 text-xs"
                           title="Reset Password"
                         >
                           <KeyRound className="h-3.5 w-3.5" />
@@ -533,7 +763,7 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
                           className={`h-8 text-xs ${
                             user.status === "ACTIVE"
                               ? "text-destructive hover:bg-destructive/10 hover:text-destructive"
-                              : "text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700"
+                              : "text-emerald-700 hover:bg-emerald-50 hover:text-emerald-700 dark:text-emerald-300 dark:hover:bg-emerald-500/15 dark:hover:text-emerald-200"
                           }`}
                         >
                           {user.status === "ACTIVE" ? "Deactivate" : "Activate"}
@@ -553,15 +783,19 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
         <ModalContent size="md">
           <form onSubmit={(e) => void handleCreateUser(e)} className="space-y-4">
             <ModalHeader>
-              <ModalTitle>Create New Campus User</ModalTitle>
+              <ModalTitle>
+                {workerDirectory ? "Add Maintenance Worker" : "Create New Campus User"}
+              </ModalTitle>
               <ModalDescription>
-                Add a student Class Representative, maintenance worker, or administrator to ClassFix.
+                {workerDirectory
+                  ? "Create a worker account and set its maintenance profile."
+                  : "Add a Class Representative or administrator."}
               </ModalDescription>
             </ModalHeader>
 
             {createError && (
-              <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-xs text-destructive flex items-start gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <div className="border-destructive/50 bg-destructive/10 text-destructive flex items-start gap-2 rounded-lg border p-3 text-xs">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{createError}</span>
               </div>
             )}
@@ -572,7 +806,9 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
                   id="create-display-name"
                   placeholder="e.g. Jane Doe"
                   value={createForm.displayName}
-                  onChange={(e) => setCreateForm({ ...createForm, displayName: e.target.value })}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, displayName: e.target.value })
+                  }
                   required
                   maxLength={120}
                 />
@@ -584,26 +820,41 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
                   type="email"
                   placeholder="e.g. jdoe@kiet.edu"
                   value={createForm.email}
-                  onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, email: e.target.value })
+                  }
                   required
                   maxLength={120}
                 />
               </Field>
 
-              <Field id="create-role" label="Account Role">
-                <select
-                  id="create-role"
-                  value={createForm.role}
-                  onChange={(e) =>
-                    setCreateForm({ ...createForm, role: e.target.value as AdminUserRole })
-                  }
-                  className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
-                >
-                  <option value="CR">Class Representative (CR)</option>
-                  <option value="MAINTENANCE_WORKER">Maintenance Worker</option>
-                  <option value="ADMIN">Administrator</option>
-                </select>
-              </Field>
+              {!workerDirectory && (
+                <Field id="create-role" label="Account Role">
+                  <select
+                    id="create-role"
+                    value={createForm.role}
+                    onChange={(e) =>
+                      setCreateForm({
+                        ...createForm,
+                        role: e.target.value as AdminUserRole,
+                      })
+                    }
+                    className="border-input bg-background focus:ring-ring h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs focus:ring-1 focus:outline-none"
+                  >
+                    <option value="CR">Class Representative (CR)</option>
+                    <option value="ADMIN">Administrator</option>
+                  </select>
+                </Field>
+              )}
+
+              {workerDirectory && (
+                <WorkerProfileFields
+                  prefix="create-worker"
+                  supportsDispatch={supportsDispatch && canDesignateCoordinators}
+                  profile={createForm}
+                  onChange={(profile) => setCreateForm({ ...createForm, ...profile })}
+                />
+              )}
 
               <Field id="create-password" label="Initial Password (min 8 characters)">
                 <Input
@@ -611,7 +862,9 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
                   type="password"
                   placeholder="••••••••"
                   value={createForm.password}
-                  onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, password: e.target.value })
+                  }
                   required
                   minLength={8}
                 />
@@ -635,19 +888,28 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
         </ModalContent>
       </Modal>
 
+      {viewingWorker && (
+        <WorkerDetails
+          worker={viewingWorker}
+          onClose={() => setViewingWorkerId(undefined)}
+        />
+      )}
+
       {/* Edit User Modal */}
       <Modal open={!!editingUser} onOpenChange={(open) => !open && setEditingUser(null)}>
         <ModalContent size="md">
           {editingUser && (
             <form onSubmit={(e) => void handleEditUser(e)} className="space-y-4">
               <ModalHeader>
-                <ModalTitle>Edit User: {editingUser.displayName}</ModalTitle>
-                <ModalDescription>Update display name or account role.</ModalDescription>
+                <ModalTitle>
+                  Edit {workerDirectory ? "Worker" : "User"} · {editingUser.displayName}
+                </ModalTitle>
+                <ModalDescription>Update account and profile details.</ModalDescription>
               </ModalHeader>
 
               {editError && (
-                <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-xs text-destructive flex items-start gap-2">
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <div className="border-destructive/50 bg-destructive/10 text-destructive flex items-start gap-2 rounded-lg border p-3 text-xs">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{editError}</span>
                 </div>
               )}
@@ -656,6 +918,7 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
                 <Field id="edit-display-name" label="Full Name">
                   <Input
                     id="edit-display-name"
+                    placeholder="e.g. Jane Doe"
                     value={editDisplayName}
                     onChange={(e) => setEditDisplayName(e.target.value)}
                     required
@@ -663,18 +926,37 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
                   />
                 </Field>
 
-                <Field id="edit-role" label="Account Role">
-                  <select
-                    id="edit-role"
-                    value={editRole}
-                    onChange={(e) => setEditRole(e.target.value as AdminUserRole)}
-                    className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
-                  >
-                    <option value="CR">Class Representative (CR)</option>
-                    <option value="MAINTENANCE_WORKER">Maintenance Worker</option>
-                    <option value="ADMIN">Administrator</option>
-                  </select>
-                </Field>
+                {!workerDirectory && !editingUser.maintenanceCoordinator && (
+                  <Field id="edit-role" label="Account Role">
+                    <select
+                      id="edit-role"
+                      value={editRole}
+                      onChange={(e) => setEditRole(e.target.value as AdminUserRole)}
+                      className="border-input bg-background focus:ring-ring h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs focus:ring-1 focus:outline-none"
+                    >
+                      <option value="CR">Class Representative (CR)</option>
+                      <option value="ADMIN">Administrator</option>
+                    </select>
+                  </Field>
+                )}
+                {editingUser.maintenanceCoordinator && !workerDirectory && (
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={editProfile.maintenanceCoordinator ?? false}
+                      onChange={(event) => setEditProfile({ ...editProfile, maintenanceCoordinator: event.target.checked })}
+                    />
+                    Maintenance coordinator
+                  </label>
+                )}
+                {workerDirectory && (
+                  <WorkerProfileFields
+                    prefix="edit-worker"
+                    supportsDispatch={supportsDispatch && canDesignateCoordinators}
+                    profile={editProfile}
+                    onChange={setEditProfile}
+                  />
+                )}
               </div>
 
               <ModalFooter>
@@ -696,20 +978,27 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
       </Modal>
 
       {/* Password Reset Modal */}
-      <Modal open={!!resetTargetUser} onOpenChange={(open) => !open && setResetTargetUser(null)}>
+      <Modal
+        open={!!resetTargetUser}
+        onOpenChange={(open) => !open && setResetTargetUser(null)}
+      >
         <ModalContent size="md">
           {resetTargetUser && (
             <form onSubmit={(e) => void handleResetPassword(e)} className="space-y-4">
               <ModalHeader>
                 <ModalTitle>Reset Password</ModalTitle>
                 <ModalDescription>
-                  Set a new password for <span className="font-semibold text-foreground">{resetTargetUser.displayName}</span> ({resetTargetUser.email}).
+                  Set a new password for{" "}
+                  <span className="text-foreground font-semibold">
+                    {resetTargetUser.displayName}
+                  </span>{" "}
+                  ({resetTargetUser.email}).
                 </ModalDescription>
               </ModalHeader>
 
               {resetError && (
-                <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-xs text-destructive flex items-start gap-2">
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <div className="border-destructive/50 bg-destructive/10 text-destructive flex items-start gap-2 rounded-lg border p-3 text-xs">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{resetError}</span>
                 </div>
               )}
@@ -727,8 +1016,9 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
                     autoFocus
                   />
                 </Field>
-                <p className="text-xs text-muted-foreground">
-                  The user will immediately be able to log in using this password. An audit log entry will be recorded.
+                <p className="text-muted-foreground text-xs">
+                  The user will immediately be able to log in using this password. An
+                  audit log entry will be recorded.
                 </p>
               </div>
 
@@ -765,10 +1055,18 @@ export function AdminUserManagementPanel({ currentUserId }: { currentUserId?: st
             : "Activating will restore login privileges and system access for this user."
         }
         tone={statusTargetUser?.status === "ACTIVE" ? "destructive" : "default"}
-        confirmLabel={statusTargetUser?.status === "ACTIVE" ? "Deactivate User" : "Activate User"}
+        confirmLabel={
+          statusTargetUser?.status === "ACTIVE" ? "Deactivate User" : "Activate User"
+        }
         isConfirming={isTogglingStatus}
         onConfirm={() => handleConfirmToggleStatus()}
-      />
+      >
+        {statusError && (
+          <p role="alert" className="text-destructive text-sm">
+            {statusError}
+          </p>
+        )}
+      </ConfirmationDialog>
     </div>
   );
 }

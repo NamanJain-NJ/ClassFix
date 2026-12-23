@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { apiFetch, ensureCsrfCookie } from "@/lib/api";
 import { LogOut } from "lucide-react";
-import { displayInitials, ROLE_LABELS, type SessionUser } from "@/lib/auth/roles";
+import { displayInitials, sessionRoleLabel, type SessionUser } from "@/lib/auth/roles";
 
 export function UserMenu({ session }: { session: SessionUser }) {
   const router = useRouter();
@@ -38,7 +38,7 @@ export function UserMenu({ session }: { session: SessionUser }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="ghost" size="sm" className="gap-2 px-1.5" aria-label="Account menu" />
+          <Button variant="ghost" size="sm" className="min-h-11 min-w-11 gap-2 px-1.5" aria-label="Account menu" />
         }
       >
         <Avatar size="sm">
@@ -46,7 +46,7 @@ export function UserMenu({ session }: { session: SessionUser }) {
             {displayInitials(session.displayName)}
           </AvatarFallback>
         </Avatar>
-        <span className="hidden max-w-40 truncate text-left text-sm font-medium sm:inline">
+        <span className="hidden max-w-40 truncate text-left text-sm font-medium xl:inline">
           {session.displayName}
         </span>
       </DropdownMenuTrigger>
@@ -54,7 +54,7 @@ export function UserMenu({ session }: { session: SessionUser }) {
         <DropdownMenuLabel>
           <p className="truncate font-medium text-foreground">{session.displayName}</p>
           <p className="truncate text-xs font-normal">{session.email}</p>
-          <p className="mt-1 text-xs font-normal">{ROLE_LABELS[session.role]}</p>
+          <p className="mt-1 text-xs font-normal">{sessionRoleLabel(session)}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem

@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { apiFetch, ensureCsrfCookie } from "@/lib/api";
-import { ROLE_LABELS, type SessionUser } from "@/lib/auth/roles";
-import { ArrowRight, LogOut, ShieldCheck, UserCheck, Wrench } from "lucide-react";
+import { sessionRoleLabel, type SessionUser } from "@/lib/auth/roles";
+import { ArrowRight, LogOut, ShieldCheck, UserCheck, HardHat } from "lucide-react";
 
 export function ActiveSessionBanner({ session }: { session: SessionUser }) {
   const router = useRouter();
@@ -27,10 +27,10 @@ export function ActiveSessionBanner({ session }: { session: SessionUser }) {
   }
 
   const roleIcon =
-    session.role === "ADMIN" ? (
+    session.role === "ADMIN" || session.maintenanceCoordinator ? (
       <ShieldCheck className="h-5 w-5 text-indigo-500" />
     ) : session.role === "MAINTENANCE_WORKER" ? (
-      <Wrench className="h-5 w-5 text-amber-500" />
+      <HardHat className="h-5 w-5 text-amber-500" />
     ) : (
       <UserCheck className="h-5 w-5 text-emerald-500" />
     );
@@ -46,7 +46,7 @@ export function ActiveSessionBanner({ session }: { session: SessionUser }) {
             <div className="flex items-center gap-2">
               <span className="text-sm font-bold text-foreground">{session.displayName}</span>
               <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary border border-primary/20">
-                {ROLE_LABELS[session.role]}
+                {sessionRoleLabel(session)}
               </span>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">{session.email}</p>
@@ -56,7 +56,7 @@ export function ActiveSessionBanner({ session }: { session: SessionUser }) {
 
       <div className="mt-4 flex flex-wrap items-center gap-2 pt-3 border-t border-border/70">
         <ButtonLink href="/app" size="sm" className="gap-1.5 font-semibold shadow-xs">
-          <span>Go to {ROLE_LABELS[session.role]} portal</span>
+          <span>Go to {sessionRoleLabel(session)} portal</span>
           <ArrowRight className="h-3.5 w-3.5" />
         </ButtonLink>
         <Button

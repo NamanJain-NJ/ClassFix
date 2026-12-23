@@ -17,7 +17,17 @@ export type SessionUser = {
   displayName: string;
   email: string;
   role: UserRole;
+  maintenanceCoordinator?: boolean;
+  maintenanceDispatchActive?: boolean;
 };
+
+export function canManageCampus(session: SessionUser | null): boolean {
+  return session?.role === "ADMIN" || session?.maintenanceCoordinator === true;
+}
+
+export function sessionRoleLabel(session: SessionUser): string {
+  return session.maintenanceCoordinator ? "Maintenance Coordinator" : ROLE_LABELS[session.role];
+}
 
 export function displayInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);

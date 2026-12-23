@@ -13,7 +13,7 @@ export async function fetchNotifications(unreadOnly = false): Promise<Notificati
 export async function fetchUnreadCount(): Promise<number> {
   const res = await apiFetch("/api/notifications/unread-count");
   if (!res.ok) {
-    return 0;
+    throw new Error("Failed to fetch unread notification count");
   }
   const data: UnreadCountResponse = await res.json();
   return data.unreadCount ?? 0;

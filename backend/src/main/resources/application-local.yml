@@ -1,6 +1,8 @@
 # In-memory database for local smoke tests when MySQL is not available.
 # Do not use this profile for real classroom data.
 spring:
+  config:
+    import: "optional:file:./.env.local[.properties]"
   datasource:
     url: jdbc:h2:mem:classfix;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
     username: sa
@@ -14,10 +16,16 @@ spring:
     locations: classpath:db/migration
 
 classfix:
+  bootstrap:
+    admin:
+      email: ${CLASSFIX_BOOTSTRAP_ADMIN_EMAIL:admin@classfix.local}
+      password: ${CLASSFIX_BOOTSTRAP_ADMIN_PASSWORD:ClassFixAdmin123!}
+      name: ${CLASSFIX_BOOTSTRAP_ADMIN_NAME:System Administrator}
   auth:
     login-rate-limit:
       capacity: 1000
       window-seconds: 600
   dev:
     seed-users: true
-    seed-password: ${CLASSFIX_DEV_SEED_PASSWORD:}
+    seed-coordinator: true
+    seed-password: ${CLASSFIX_DEV_SEED_PASSWORD:ClassFixDevOnly1}

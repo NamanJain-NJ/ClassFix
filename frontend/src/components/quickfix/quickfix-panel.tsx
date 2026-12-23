@@ -17,7 +17,7 @@ import {
   RefreshCw,
   Sparkles,
   UserCheck,
-  Wrench,
+  HardHat,
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,8 +28,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { ConfirmationDialog } from "@/components/feedback/confirmation-dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/states";
 import { ReportIssuePanel } from "@/components/tickets/report-issue-panel";
+import { useLiveRefresh } from "@/lib/hooks/use-live-refresh";
 import { apiFetch, ensureCsrfCookie } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { AVAILABILITY_LABELS, type WorkerAvailability } from "@/lib/worker/professions";
 import {
   type QuickFixRequestRecord,
   type QuickFixStatus,
@@ -62,9 +64,14 @@ function formatRelativeTime(value: string | null): string {
 
 interface QuickFixPanelProps {
   userRole: "CR" | "MAINTENANCE_WORKER" | "ADMIN";
+  currentUserId?: string;
+  maintenanceCoordinator?: boolean;
+  maintenanceDispatchActive?: boolean;
 }
 
-export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
+export function QuickFixPanel({
+  userRole, currentUserId, maintenanceCoordinator = false, maintenanceDispatchActive = false,
+}: QuickFixPanelProps) {
   // CR view tabs: "requests" | "new"
   const [crTab, setCrTab] = useState<"requests" | "new">("requests");
 
@@ -83,6 +90,24 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
 
+  const [reviewWorkerId, setReviewWorkerId] = useState("");
+  const [dispatchWorkers, setDispatchWorkers] = useState<{
+    id: string; displayName: string; profession: string | null; workerAvailability: WorkerAvailability;
+  }[]>([]);
+
+  useEffect(() => {
+    if (!maintenanceCoordinator || !reviewItem) return;
+    const controller = new AbortController();
+    void apiFetch("/api/worker/dispatch/workers", { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const workers = await response.json();
+        if (!controller.signal.aborted && Array.isArray(workers)) setDispatchWorkers(workers);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [reviewItem, maintenanceCoordinator]);
+
   // Start work state
   const [startingId, setStartingId] = useState<number | null>(null);
 
@@ -99,39 +124,47 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
   const [verifyLoading, setVerifyLoading] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
-  const loadRequests = useCallback(async () => {
+  const loadRequests = useCallback(async (signal?: AbortSignal) => {
     try {
-      setLoading(true);
-      setError(null);
-      let url = "/api/quickfix/requests";
-      if (statusFilter !== "ALL") {
-        url += `?status=${encodeURIComponent(statusFilter)}`;
-      }
-      const res = await apiFetch(url);
+      if (!signal) setLoading(true);
+      const res = await apiFetch("/api/quickfix/requests", { signal });
+      if (signal?.aborted) return;
       if (!res.ok) {
-        if (res.status === 403) {
-          setError("You do not have access to view QuickFix requests.");
-        } else {
-          setError("Failed to load QuickFix requests. Please try again.");
-        }
+        setError(res.status === 403
+          ? "You do not have access to view QuickFix requests."
+          : "Failed to load QuickFix requests. Please try again.");
         return;
       }
       const data = (await res.json()) as QuickFixRequestRecord[];
-      setRequests(data);
+      if (!signal?.aborted) {
+        setRequests(data);
+        setError(null);
+      }
     } catch {
-      setError("Network error while loading QuickFix requests.");
+      if (!signal?.aborted) setError("Network error while loading QuickFix requests.");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [statusFilter]);
+  }, []);
 
   useEffect(() => {
-    void loadRequests();
+    const controller = new AbortController();
+    void loadRequests(controller.signal);
+    return () => controller.abort();
   }, [loadRequests]);
+
+  useLiveRefresh(loadRequests, {
+    paused: loading || Boolean(reviewItem || resolveItem || verifyItem || startingId),
+    intervalMs: 10_000,
+  });
 
   // Review handler (ACCEPT / DECLINE / ESCALATE)
   async function handleReviewSubmit() {
     if (!reviewItem) return;
+    if (maintenanceCoordinator && reviewAction === "ACCEPT" && !reviewWorkerId) {
+      setReviewError("Select a technician before assigning this request.");
+      return;
+    }
     if ((reviewAction === "DECLINE" || reviewAction === "ESCALATE") && !reviewReason.trim()) {
       setReviewError(`A reason is required to ${reviewAction.toLowerCase()} this request.`);
       return;
@@ -145,6 +178,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
       const payload: ReviewQuickFixPayload = {
         action: reviewAction,
         reason: reviewReason.trim() || undefined,
+        workerId: reviewAction === "ACCEPT" && reviewWorkerId ? reviewWorkerId : undefined,
       };
 
       const res = await apiFetch(`/api/quickfix/requests/${reviewItem.id}/review`, {
@@ -325,10 +359,10 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
   return (
     <div className="space-y-6">
       {/* Top Header Card */}
-      <div className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/10 via-primary/5 to-transparent p-5">
+      <div className="rounded-xl border border-amber-600/25 bg-amber-500/8 p-4 sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 rounded-full bg-primary/15 px-3 py-0.5 text-xs font-semibold text-primary">
+            <div className="inline-flex items-center gap-2 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-200">
               <Sparkles className="h-3.5 w-3.5" />
               QuickFix Rapid Response
             </div>
@@ -340,7 +374,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -356,6 +390,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
               <div className="flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
                 <button
                   type="button"
+                  aria-pressed={crTab === "requests"}
                   onClick={() => setCrTab("requests")}
                   className={`rounded-md px-3 py-1 font-medium transition-colors ${
                     crTab === "requests" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
@@ -365,6 +400,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={crTab === "new"}
                   onClick={() => setCrTab("new")}
                   className={`rounded-md px-3 py-1 font-medium transition-colors ${
                     crTab === "new" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
@@ -455,7 +491,8 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
               }
               action={
                 userRole === "CR" ? (
-                  <Button size="sm" onClick={() => setCrTab("new")} className="gap-1.5">
+                  <Button size="sm" aria-pressed={crTab === "new"}
+                  onClick={() => setCrTab("new")} className="gap-1.5">
                     <Sparkles className="h-3.5 w-3.5" />
                     Submit QuickFix Request
                   </Button>
@@ -502,7 +539,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
                           </CardDescription>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider ${
                               statusMeta.tone === "warning"
@@ -531,7 +568,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
 
                         {req.assignedWorkerName && (
                           <div className="flex items-center gap-1 text-primary">
-                            <Wrench className="h-3.5 w-3.5" />
+                            <HardHat className="h-3.5 w-3.5" />
                             <span>Assigned: {req.assignedWorkerName}</span>
                           </div>
                         )}
@@ -597,7 +634,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
                                   setVerifyNote("");
                                   setVerifyError(null);
                                 }}
-                                className="gap-1 text-xs border-red-500/30 text-red-600 hover:bg-red-500/10 dark:text-red-400 h-8"
+                                className="gap-1 text-xs border-red-500/30 text-red-600 dark:text-red-300 hover:bg-red-500/10 dark:text-red-400 h-8"
                               >
                                 <XCircle className="h-3.5 w-3.5" />
                                 Still Broken
@@ -620,24 +657,25 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
                           )}
 
                           {/* Staff / Worker Review Actions on REQUESTED */}
-                          {userRole !== "CR" && req.status === "REQUESTED" && (
+                          {userRole === "MAINTENANCE_WORKER" && (maintenanceCoordinator || !maintenanceDispatchActive) && (req.status === "REQUESTED" || (maintenanceCoordinator && ["ACCEPTED", "IN_PROGRESS"].includes(req.status))) && (
                             <Button
                               size="sm"
                               onClick={() => {
                                 setReviewItem(req);
                                 setReviewAction("ACCEPT");
+                                setReviewWorkerId("");
                                 setReviewReason("");
                                 setReviewError(null);
                               }}
                               className="gap-1.5 text-xs h-8"
                             >
                               <UserCheck className="h-3.5 w-3.5" />
-                              Review Request
+                              {req.status === "IN_PROGRESS" ? "Reassign Technician" : "Review Request"}
                             </Button>
                           )}
 
                           {/* Staff / Worker Start Work on ACCEPTED */}
-                          {userRole !== "CR" && req.status === "ACCEPTED" && (
+                          {userRole === "MAINTENANCE_WORKER" && !maintenanceCoordinator && req.status === "ACCEPTED" && ((req.assignedWorkerId == null && !maintenanceDispatchActive) || String(req.assignedWorkerId) === currentUserId) && (
                             <Button
                               size="sm"
                               onClick={() => void handleStartWork(req)}
@@ -650,7 +688,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
                           )}
 
                           {/* Staff / Worker Resolve Work on IN_PROGRESS */}
-                          {userRole !== "CR" && req.status === "IN_PROGRESS" && (
+                          {userRole === "MAINTENANCE_WORKER" && !maintenanceCoordinator && req.status === "IN_PROGRESS" && ((req.assignedWorkerId == null && !maintenanceDispatchActive) || String(req.assignedWorkerId) === currentUserId) && (
                             <Button
                               size="sm"
                               onClick={() => {
@@ -760,10 +798,11 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
                       : "border-border bg-card text-muted-foreground hover:border-border/80"
                   }`}
                 >
-                  Accept & Assign
+                  Accept
                 </button>
                 <button
                   type="button"
+                  disabled={reviewItem.status === "IN_PROGRESS"}
                   onClick={() => setReviewAction("DECLINE")}
                   className={`rounded-lg border p-2.5 text-center text-xs font-semibold transition-all ${
                     reviewAction === "DECLINE"
@@ -775,6 +814,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
                 </button>
                 <button
                   type="button"
+                  disabled={reviewItem.status === "IN_PROGRESS"}
                   onClick={() => setReviewAction("ESCALATE")}
                   className={`rounded-lg border p-2.5 text-center text-xs font-semibold transition-all ${
                     reviewAction === "ESCALATE"
@@ -786,9 +826,22 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
                 </button>
               </div>
 
-              {reviewAction === "ACCEPT" && (
+              {reviewAction === "ACCEPT" && maintenanceCoordinator && dispatchWorkers.length > 0 && (
+                <Field id="qf-review-worker" label="Assign technician">
+                  <select id="qf-review-worker" value={reviewWorkerId} onChange={(event) => setReviewWorkerId(event.target.value)}
+                    className="h-9 w-full rounded-md border bg-background px-3 text-sm">
+                    <option value="">Select a technician</option>
+                    {dispatchWorkers.map((worker) => (
+                      <option key={worker.id} value={worker.id}>
+                        {worker.displayName} — {worker.profession || "Profession not set"} — {AVAILABILITY_LABELS[worker.workerAvailability]}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+              {reviewAction === "ACCEPT" && dispatchWorkers.length === 0 && (
                 <p className="text-xs text-muted-foreground">
-                  Accepting will confirm QuickFix eligibility and assign this task to you (or your dispatch queue) to start repair.
+                  {maintenanceCoordinator ? "No eligible technicians to select." : "Accept this request to add it to your QuickFix repairs."}
                 </p>
               )}
 
@@ -844,7 +897,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
                 {reviewLoading
                   ? "Processing..."
                   : reviewAction === "ACCEPT"
-                    ? "Confirm Acceptance"
+                    ? maintenanceCoordinator ? "Assign Technician" : "Confirm Acceptance"
                     : reviewAction === "DECLINE"
                       ? "Confirm Decline"
                       : "Confirm Escalation"}
@@ -950,7 +1003,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
                       : "border-border bg-card text-muted-foreground hover:border-border/80"
                   }`}
                 >
-                  <CheckCircle2 className="h-4 w-4 mx-auto mb-1 text-emerald-600" />
+                  <CheckCircle2 className="h-4 w-4 mx-auto mb-1 text-emerald-600 dark:text-emerald-300" />
                   Confirmed Fixed
                 </button>
                 <button
@@ -962,7 +1015,7 @@ export function QuickFixPanel({ userRole }: QuickFixPanelProps) {
                       : "border-border bg-card text-muted-foreground hover:border-border/80"
                   }`}
                 >
-                  <XCircle className="h-4 w-4 mx-auto mb-1 text-red-600" />
+                  <XCircle className="h-4 w-4 mx-auto mb-1 text-red-600 dark:text-red-300" />
                   Still Broken / Needs Work
                 </button>
               </div>

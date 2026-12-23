@@ -8,6 +8,8 @@ public record WorkerDashboardResponse(
         List<TicketResponse> quickFixTickets,
         List<TicketResponse> onHoldTickets,
         List<TicketResponse> recentHistory,
-        List<TicketResponse> availableToClaim
+        List<TicketResponse> availableToClaim,
+        String profession,
+        boolean maintenanceCoordinator
 ) {}
 

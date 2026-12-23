@@ -250,6 +250,7 @@ class NotificationSecurityTest {
 
     @Test
     void ticketLifecycleEventsTriggerNotifications() {
+        workerUser.setMaintenanceCoordinator(true);
         // 1. Ticket submitted
         notificationService.notifyTicketSubmitted(sampleTicket);
         assertThat(notificationRepository.countByRecipient_IdAndReadAtIsNull(crUser.getId())).isGreaterThanOrEqualTo(1);

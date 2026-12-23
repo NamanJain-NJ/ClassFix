@@ -1,4 +1,8 @@
 spring:
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   application:
     name: classfix-backend
   datasource:
@@ -72,3 +76,16 @@ classfix:
     seed-users: false
     seed-password: ${CLASSFIX_DEV_SEED_PASSWORD:}
   frontend-url: ${CLASSFIX_FRONTEND_URL:http://localhost:3000}
+  notifications:
+    whatsapp:
+      enabled: ${CLASSFIX_NOTIFICATIONS_WHATSAPP_ENABLED:false}
+      account-sid: ${CLASSFIX_NOTIFICATIONS_WHATSAPP_ACCOUNT_SID:}
+      auth-token: ${CLASSFIX_NOTIFICATIONS_WHATSAPP_AUTH_TOKEN:}
+      sender: ${CLASSFIX_NOTIFICATIONS_WHATSAPP_SENDER:}
+      content-sid: ${CLASSFIX_NOTIFICATIONS_WHATSAPP_CONTENT_SID:}
+    sms:
+      enabled: ${CLASSFIX_NOTIFICATIONS_SMS_ENABLED:false}
+      account-sid: ${CLASSFIX_NOTIFICATIONS_SMS_ACCOUNT_SID:}
+      auth-token: ${CLASSFIX_NOTIFICATIONS_SMS_AUTH_TOKEN:}
+      messaging-service-sid: ${CLASSFIX_NOTIFICATIONS_SMS_MESSAGING_SERVICE_SID:}
+      portal-url: ${CLASSFIX_NOTIFICATIONS_SMS_PORTAL_URL:}

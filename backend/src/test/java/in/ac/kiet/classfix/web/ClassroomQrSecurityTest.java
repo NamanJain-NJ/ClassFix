@@ -3,6 +3,7 @@ package in.ac.kiet.classfix.web;
 import static org.hamcrest.Matchers.containsString;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -164,6 +165,22 @@ class ClassroomQrSecurityTest {
                                 + room206.getId()
                                 + "\",\"category\":\"FURNITURE\",\"priority\":\"MEDIUM\",\"description\":\"Not my room\"}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void administratorCannotDeleteClassroomWithTicketHistory() throws Exception {
+        mockMvc.perform(post("/api/tickets").with(csrf()).session(login("assigned-cr@test.local"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"classroomId":"%s","category":"FURNITURE","priority":"LOW","description":"Broken chair"}
+                                """.formatted(room205.getId())))
+                .andExpect(status().isCreated());
+        String path = "/api/admin/classrooms/" + room205.getId();
+        MockHttpSession adminSession = login("qr-admin@test.local");
+        mockMvc.perform(delete(path).session(adminSession).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("classroom_has_tickets"));
+        mockMvc.perform(get(path).session(adminSession)).andExpect(status().isOk());
     }
 
     @Test

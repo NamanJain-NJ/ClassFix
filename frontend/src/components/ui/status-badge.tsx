@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { TICKET_STATUS_LABELS, type TicketStatus } from "@/lib/tickets/status";
 
-const statusBadgeVariants = cva("rounded-md border-transparent font-medium", {
+const statusBadgeVariants = cva("gap-1.5 rounded-full border-transparent px-2.5 font-semibold", {
   variants: {
     status: {
       SUBMITTED: "bg-status-open text-status-open-foreground",
@@ -17,7 +17,7 @@ const statusBadgeVariants = cva("rounded-md border-transparent font-medium", {
       CLOSED: "bg-status-closed text-status-closed-foreground",
       REOPENED: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
       REJECTED: "bg-status-rejected text-status-rejected-foreground",
-      ESCALATED: "bg-purple-500/15 text-purple-700 dark:text-purple-300",
+      ESCALATED: "bg-purple-500/15 text-purple-700 dark:bg-amber-500/20 dark:text-amber-200",
       OPEN: "bg-status-open text-status-open-foreground",
       VERIFIED: "bg-status-verified text-status-verified-foreground",
       REJECTED_RESOLUTION: "bg-status-rejected text-status-rejected-foreground",
@@ -34,6 +34,7 @@ export type StatusBadgeProps = {
 export function StatusBadge({ status, className }: StatusBadgeProps) {
   return (
     <Badge className={cn(statusBadgeVariants({ status }), className)} aria-label={`Status: ${TICKET_STATUS_LABELS[status]}`}>
+      <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
       {TICKET_STATUS_LABELS[status]}
     </Badge>
   );

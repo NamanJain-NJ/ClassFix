@@ -3,10 +3,12 @@ package in.ac.kiet.classfix.audit;
 public final class AuditActions {
 
     public static final String CLASSROOM_CREATED = "CLASSROOM_CREATED";
+    public static final String CLASSROOM_DELETED = "CLASSROOM_DELETED";
     public static final String CLASSROOM_UPDATED = "CLASSROOM_UPDATED";
     public static final String QR_ISSUED = "QR_ISSUED";
     public static final String QR_ROTATED = "QR_ROTATED";
     public static final String QR_REVOKED = "QR_REVOKED";
+    public static final String PROGRAM_CREATED = "PROGRAM_CREATED";
     public static final String SECTION_ASSIGNED = "SECTION_ASSIGNED";
     public static final String CR_ASSIGNED = "CR_ASSIGNED";
     public static final String CR_UNASSIGNED = "CR_UNASSIGNED";

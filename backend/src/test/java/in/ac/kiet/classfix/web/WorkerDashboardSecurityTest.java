@@ -6,7 +6,9 @@ import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -92,6 +94,63 @@ class WorkerDashboardSecurityTest {
             assignment.setClassroom(classroom);
             crClassroomAssignmentRepository.save(assignment);
         }
+    }
+
+    @Test
+    void technicianCanViewTheirProfileAndControlWhatsappOptIn() throws Exception {
+        worker1.setProfession("Electrician");
+        MockHttpSession workerSession = login(worker1.getEmail());
+        String path = "/api/worker/profile";
+
+        mockMvc.perform(get(path).session(workerSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(worker1.getEmail()))
+                .andExpect(jsonPath("$.profession").value("Electrician"))
+                .andExpect(jsonPath("$.whatsappOptIn").value(false));
+        mockMvc.perform(patch(path + "/whatsapp").session(workerSession).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"number\":\"1234\",\"optIn\":true}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(patch(path + "/whatsapp").session(workerSession).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"number\":\"+12025550123\",\"optIn\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.whatsappOptIn").value(true))
+                .andExpect(jsonPath("$.whatsappNumber").value("+12025550123"));
+        mockMvc.perform(get(path).session(login(worker2.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.whatsappOptIn").value(false));
+        mockMvc.perform(patch(path + "/whatsapp").session(workerSession).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"optIn\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.whatsappNumber").isEmpty());
+        mockMvc.perform(get(path).session(login(crUser.getEmail())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void maintenanceDirectoriesExposeOnlyReadOnlyOperationalData() throws Exception {
+        worker2.setProfession("Electrician");
+        worker2.setContactNumber("555-1234");
+        MockHttpSession workerSession = login(worker1.getEmail());
+        MockHttpSession crSession = login(crUser.getEmail());
+
+        mockMvc.perform(get("/api/worker/workers").session(workerSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].displayName", hasItem(worker2.getDisplayName())))
+                .andExpect(jsonPath("$[*].profession", hasItem("Electrician")))
+                .andExpect(jsonPath("$[0].workerAvailability").isNotEmpty())
+                .andExpect(jsonPath("$[0].email").doesNotExist())
+                .andExpect(jsonPath("$[0].contactNumber").doesNotExist());
+        mockMvc.perform(get("/api/worker/assets").session(workerSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].identifier", hasItem("AC-205-01")))
+                .andExpect(jsonPath("$[0].classroomCode").isNotEmpty());
+        mockMvc.perform(get("/api/worker/workers").session(crSession)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/worker/assets").session(crSession)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/users").session(workerSession)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/assets").session(workerSession)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/worker/dispatch/workers").session(workerSession)).andExpect(status().isForbidden());
     }
 
     @Test
@@ -297,12 +356,17 @@ class WorkerDashboardSecurityTest {
                 "file", "repair.png", "image/png", "fake-image-bytes".getBytes());
 
         // 1. Worker can upload photo to assigned ticket (201 Created)
-        mockMvc.perform(multipart("/api/tickets/" + assignedTicket.getId() + "/attachments")
+        MvcResult upload = mockMvc.perform(multipart("/api/tickets/" + assignedTicket.getId() + "/attachments")
                         .file(file)
                         .with(csrf())
                         .session(session))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.originalFilename").value("repair.png"));
+                .andExpect(jsonPath("$.originalFilename").value("repair.png"))
+                .andReturn();
+        String photoUrl = objectMapper.readTree(upload.getResponse().getContentAsString()).get("url").asText();
+        mockMvc.perform(get(photoUrl).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(file.getBytes()));
 
         // 2. Worker cannot upload photo to unassigned ticket (403 Forbidden)
         mockMvc.perform(multipart("/api/tickets/" + unassignedTicket.getId() + "/attachments")
@@ -313,6 +377,7 @@ class WorkerDashboardSecurityTest {
 
         // 3. Worker cannot upload photo to ticket assigned to someone else (403 Forbidden)
         MockHttpSession session2 = login(worker2.getEmail());
+        mockMvc.perform(get(photoUrl).session(session2)).andExpect(status().isForbidden());
         mockMvc.perform(multipart("/api/tickets/" + assignedTicket.getId() + "/attachments")
                         .file(file)
                         .with(csrf())

@@ -6,6 +6,7 @@ import in.ac.kiet.classfix.service.TicketLifecycleService;
 import in.ac.kiet.classfix.web.dto.AllowedTransitionResponse;
 import in.ac.kiet.classfix.web.dto.AttachmentResponse;
 import in.ac.kiet.classfix.web.dto.CreateTicketRequest;
+import in.ac.kiet.classfix.web.dto.TicketAssignmentHistoryResponse;
 import in.ac.kiet.classfix.web.dto.TicketCategoryResponse;
 import in.ac.kiet.classfix.web.dto.TicketNoteRequest;
 import in.ac.kiet.classfix.web.dto.TicketResponse;
@@ -13,7 +14,10 @@ import in.ac.kiet.classfix.web.dto.TicketTransitionRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -60,6 +64,12 @@ public class TicketController {
         return ticketAccessService.get(principal, id);
     }
 
+    @GetMapping("/{id}/assignment-history")
+    public List<TicketAssignmentHistoryResponse> assignmentHistory(
+            @AuthenticationPrincipal ClassFixUserPrincipal principal, @PathVariable Long id) {
+        return ticketLifecycleService.getAssignmentHistory(principal, id);
+    }
+
     @GetMapping("/{id}/allowed-transitions")
     public List<AllowedTransitionResponse> allowedTransitions(
             @AuthenticationPrincipal ClassFixUserPrincipal principal, @PathVariable Long id) {
@@ -89,6 +99,19 @@ public class TicketController {
             @PathVariable Long id,
             @Valid @RequestBody TicketNoteRequest request) {
         return ticketAccessService.rejectResolution(principal, id, request);
+    }
+
+    @GetMapping("/{id}/attachments/{attachmentId}")
+    public ResponseEntity<byte[]> getAttachment(
+            @AuthenticationPrincipal ClassFixUserPrincipal principal,
+            @PathVariable Long id,
+            @PathVariable Long attachmentId) {
+        var attachment = ticketAccessService.getAttachment(principal, id, attachmentId);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.parseMediaType(attachment.contentType()))
+                .header("X-Content-Type-Options", "nosniff")
+                .body(attachment.bytes());
     }
 
     @PostMapping("/{id}/attachments")

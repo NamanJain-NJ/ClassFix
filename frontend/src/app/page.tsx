@@ -15,9 +15,9 @@ export default function Home() {
         <HeroSection />
         <ProblemSolutionSection />
         <WorkflowSection />
+        <QuickFixSection />
         <ServicesSection />
         <RolesSection />
-        <QuickFixSection />
         <SecuritySection />
         <FaqSection />
       </main>

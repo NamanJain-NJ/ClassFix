@@ -3,6 +3,7 @@ package in.ac.kiet.classfix.domain;
 public enum NotificationType {
     TICKET_SUBMITTED,
     TICKET_ASSIGNED,
+    TICKET_PROGRESS,
     QUICKFIX_REQUESTED,
     QUICKFIX_ACCEPTED,
     QUICKFIX_DECLINED,
@@ -10,6 +11,9 @@ public enum NotificationType {
     TICKET_RESOLVED,
     VERIFICATION_PENDING,
     TICKET_REOPENED,
+    REPAIR_VERIFIED,
+    MAINTENANCE_REVIEW_REQUIRED,
+    TICKET_AWAITING_PARTS,
     TICKET_ESCALATED
 }
 

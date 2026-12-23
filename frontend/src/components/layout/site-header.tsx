@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Menu, Wrench, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { BrandMark } from "@/components/layout/brand-mark";
 import { Container } from "@/components/layout/container";
 import { navLinks, siteName } from "@/lib/site";
 
@@ -12,30 +14,23 @@ export function SiteHeader() {
   const [open, setOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border/80 bg-card/90 backdrop-blur-md">
+    <header className="night-toolbar sticky top-0 z-50 border-b bg-card">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground"
       >
         Skip to content
       </a>
-      <Container className="flex items-center justify-between gap-4 py-3.5">
+      <Container className="flex items-center justify-between gap-2 py-3 sm:gap-4">
         <Link
           href="/"
-          className="flex items-center gap-2.5 rounded-lg font-semibold tracking-tight transition-transform hover:scale-[1.01] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          className="flex items-center gap-2.5 rounded-lg font-semibold tracking-tight transition-colors hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-            <Wrench className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-base font-bold text-foreground tracking-tight">{siteName}</span>
-            <span className="hidden sm:inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-primary uppercase">
-              Campus Portal
-            </span>
-          </div>
+          <BrandMark />
+          <span className="text-xl font-semibold">{siteName}</span>
         </Link>
 
-        <nav className="hidden items-center gap-2 lg:gap-3 md:flex" aria-label="Primary">
+        <nav className="hidden items-center gap-2 lg:gap-3 lg:flex" aria-label="Primary">
           {navLinks.map((link) => (
             <Link
               key={link.href}
@@ -52,22 +47,25 @@ export function SiteHeader() {
           </div>
         </nav>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="md:hidden"
-          aria-expanded={open}
-          aria-controls="mobile-nav"
-          onClick={() => setOpen((value) => !value)}
-        >
-          {open ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
-          <span className="sr-only">{open ? "Close menu" : "Open menu"}</span>
-        </Button>
+        <div className="flex shrink-0 items-center gap-1">
+          <ThemeToggle />
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="lg:hidden"
+            aria-expanded={open}
+            aria-controls="mobile-nav"
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+            <span className="sr-only">{open ? "Close menu" : "Open menu"}</span>
+          </Button>
+        </div>
       </Container>
 
       {open ? (
-        <div id="mobile-nav" className="border-t border-border md:hidden">
+        <div id="mobile-nav" className="border-t border-border lg:hidden">
           <Container className="flex flex-col gap-3 py-4">
             <nav aria-label="Mobile">
               <ul className="flex flex-col gap-1">

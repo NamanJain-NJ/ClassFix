@@ -10,23 +10,26 @@ export default async function QuickFixPage() {
   }
 
   const role = session.role;
+  if (role === "ADMIN") redirect("/app/oversight");
   const pageTitle =
     role === "CR"
       ? "QuickFix"
-      : role === "MAINTENANCE_WORKER"
-        ? "QuickFix Dispatch & Repairs"
-        : "QuickFix Operations";
+      : "QuickFix Repairs";
 
-  const pageDescription =
-    role === "CR"
+  const pageDescription = session.maintenanceCoordinator
+    ? "Review urgent classroom issues, assign technicians, and track their progress."
+    : role === "CR"
       ? "Rapid reporting and verification for minor classroom equipment issues."
-      : role === "MAINTENANCE_WORKER"
-        ? "Review, accept, and perform rapid intervention repairs for classrooms."
-        : "Institution-wide QuickFix requests, review dispatch, and status monitoring.";
+      : "Accept and repair urgent classroom equipment issues.";
 
   return (
     <DashboardPage title={pageTitle} description={pageDescription}>
-      <QuickFixPanel userRole={role} />
+      <QuickFixPanel
+        userRole={role}
+        currentUserId={session.id}
+        maintenanceCoordinator={session.maintenanceCoordinator}
+        maintenanceDispatchActive={session.maintenanceDispatchActive}
+      />
     </DashboardPage>
   );
 }

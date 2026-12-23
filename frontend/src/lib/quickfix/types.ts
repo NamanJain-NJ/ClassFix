@@ -47,7 +47,7 @@ export interface QuickFixRequestRecord {
 export interface ReviewQuickFixPayload {
   action: "ACCEPT" | "DECLINE" | "ESCALATE";
   reason?: string;
-  workerId?: number;
+  workerId?: string;
 }
 
 export interface ResolveQuickFixPayload {

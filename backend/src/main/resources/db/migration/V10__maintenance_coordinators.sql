@@ -1,0 +1,1 @@
+ALTER TABLE users ADD COLUMN maintenance_coordinator BOOLEAN NOT NULL DEFAULT FALSE;

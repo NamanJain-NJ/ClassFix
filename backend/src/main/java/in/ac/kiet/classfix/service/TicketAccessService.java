@@ -28,11 +28,13 @@ import in.ac.kiet.classfix.web.dto.TicketCategoryResponse;
 import in.ac.kiet.classfix.web.dto.TicketNoteRequest;
 import in.ac.kiet.classfix.web.dto.TicketResponse;
 import in.ac.kiet.classfix.web.dto.TicketTransitionRequest;
+import java.io.IOException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +52,7 @@ public class TicketAccessService {
     private final TicketCategoryRepository ticketCategoryRepository;
     private final AssetRepository assetRepository;
     private final AttachmentRepository attachmentRepository;
+    private final JdbcTemplate jdbcTemplate;
     private final TicketLifecycleService ticketLifecycleService;
     private final TicketAssignmentRepository ticketAssignmentRepository;
     private final QuickFixService quickFixService;
@@ -64,6 +67,7 @@ public class TicketAccessService {
             TicketCategoryRepository ticketCategoryRepository,
             AssetRepository assetRepository,
             AttachmentRepository attachmentRepository,
+            JdbcTemplate jdbcTemplate,
             TicketLifecycleService ticketLifecycleService,
             TicketAssignmentRepository ticketAssignmentRepository,
             QuickFixService quickFixService,
@@ -76,6 +80,7 @@ public class TicketAccessService {
         this.ticketCategoryRepository = ticketCategoryRepository;
         this.assetRepository = assetRepository;
         this.attachmentRepository = attachmentRepository;
+        this.jdbcTemplate = jdbcTemplate;
         this.ticketLifecycleService = ticketLifecycleService;
         this.ticketAssignmentRepository = ticketAssignmentRepository;
         this.quickFixService = quickFixService;
@@ -146,7 +151,7 @@ public class TicketAccessService {
 
     @Transactional(readOnly = true)
     public List<TicketResponse> list(ClassFixUserPrincipal principal) {
-        if (principal.getRole() == UserRole.ADMIN) {
+        if (principal.canManageCampus()) {
             return ticketRepository.findAllWithClassroom().stream()
                     .map(ticketLifecycleService::toResponse)
                     .toList();
@@ -209,6 +214,9 @@ public class TicketAccessService {
     @Transactional
     public AttachmentResponse addAttachment(
             ClassFixUserPrincipal principal, Long ticketId, MultipartFile file) {
+        if (principal.canManageCampus()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
+        }
         Ticket ticket = ticketLifecycleService.requireVisibleTicket(principal, ticketId);
         if (principal.getRole() == UserRole.MAINTENANCE_WORKER
                 && !ticketAssignmentRepository.existsByTicket_IdAndWorker_IdAndEndedAtIsNull(ticket.getId(), principal.getId())) {
@@ -236,13 +244,23 @@ public class TicketAccessService {
             storedKey = storedKey.substring(0, 80);
         }
 
+        byte[] imageBytes;
+        try {
+            imageBytes = file.getBytes();
+        } catch (IOException ex) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "attachment_read_failed", ex);
+        }
+
         Attachment attachment = new Attachment();
         attachment.setTicket(ticket);
         attachment.setOriginalFilename(rawFilename);
         attachment.setContentType(contentType);
         attachment.setStoredKey(storedKey);
         attachment.setByteSize(file.getSize());
-        attachmentRepository.save(attachment);
+        attachmentRepository.saveAndFlush(attachment);
+        jdbcTemplate.update(
+                "INSERT INTO attachment_contents (attachment_id, image_bytes) VALUES (?, ?)",
+                attachment.getId(), imageBytes);
 
         return new AttachmentResponse(
                 String.valueOf(attachment.getId()),
@@ -250,6 +268,26 @@ public class TicketAccessService {
                 attachment.getContentType(),
                 attachment.getByteSize(),
                 "/api/tickets/" + ticket.getId() + "/attachments/" + attachment.getId());
+    }
+
+    public record AttachmentContent(String contentType, byte[] bytes) {}
+
+    @PreAuthorize("hasAnyRole('CR','ADMIN','MAINTENANCE_WORKER')")
+    @Transactional(readOnly = true)
+    public AttachmentContent getAttachment(ClassFixUserPrincipal principal, Long ticketId, Long attachmentId) {
+        ticketLifecycleService.requireVisibleTicket(principal, ticketId);
+        return jdbcTemplate.query(
+                        """
+                        SELECT a.content_type, c.image_bytes
+                        FROM attachments a
+                        JOIN attachment_contents c ON c.attachment_id = a.id
+                        WHERE a.ticket_id = ? AND a.id = ?
+                        """,
+                        (rs, row) -> new AttachmentContent(rs.getString("content_type"), rs.getBytes("image_bytes")),
+                        ticketId, attachmentId)
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "attachment_not_found"));
     }
 
     private User requireUser(Long id) {

@@ -1,9 +1,20 @@
 import type { TicketRecord } from "@/lib/tickets/types";
 
+import type { WorkerAvailability } from "@/lib/worker/professions";
+
+export type WorkerProfile = {
+  maintenanceCoordinator?: boolean;
+  profession?: string | null;
+  employeeId?: string | null;
+  contactNumber?: string | null;
+  maintenanceUnit?: string | null;
+  workerAvailability?: WorkerAvailability | null;
+};
+
 export type AdminUserRole = "CR" | "MAINTENANCE_WORKER" | "ADMIN";
 export type AdminUserStatus = "ACTIVE" | "DISABLED";
 
-export type UserDetailRecord = {
+export type UserDetailRecord = WorkerProfile & {
   id: string;
   displayName: string;
   email: string;
@@ -71,14 +82,14 @@ export type AdminOverviewData = {
   recentTickets?: TicketRecord[];
 };
 
-export type CreateUserPayload = {
+export type CreateUserPayload = WorkerProfile & {
   email: string;
   displayName: string;
   role: AdminUserRole;
   password: string;
 };
 
-export type UpdateUserPayload = {
+export type UpdateUserPayload = WorkerProfile & {
   displayName?: string;
   role?: AdminUserRole;
 };

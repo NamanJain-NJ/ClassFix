@@ -1,46 +1,37 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { TicketPhoto } from "@/components/tickets/ticket-photo";
 import {
   AlertCircle,
   AlertTriangle,
-  ArrowRight,
   Camera,
   CheckCircle2,
   Clock,
   ExternalLink,
-  PackageCheck,
   PauseCircle,
   Play,
   QrCode,
   RefreshCw,
-  Sparkles,
-  Upload,
-  UserCheck,
   Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmationDialog } from "@/components/feedback/confirmation-dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/states";
 import { apiFetch, ensureCsrfCookie } from "@/lib/api";
+import { uploadTicketPhoto } from "@/lib/tickets/photo-api";
 import { notify } from "@/lib/notify";
 import { isTicketStatus, type TicketStatus } from "@/lib/tickets/status";
 import type { TicketRecord } from "@/lib/tickets/types";
-import type { WorkerDashboardData, WorkerQueueType } from "@/lib/worker/types";
-
-function formatWhen(value: string | null): string {
-  if (!value) return "";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleString();
-}
+import type { WorkerDashboardData } from "@/lib/worker/types";
+import { WorkerDispatchPanel } from "@/components/worker/worker-dispatch-panel";
+import { WorkerOverview } from "@/components/worker/worker-overview";
+import { WorkerTicketBrowser } from "@/components/worker/worker-ticket-browser";
 
 function formatRelativeTime(value: string | null): string {
   if (!value) return "";
@@ -56,9 +47,16 @@ function formatRelativeTime(value: string | null): string {
   return `${diffDays}d ago`;
 }
 
-export function WorkerDashboard() {
+type WorkerView = "overview" | "tickets" | "assigned" | "oversight";
+type AssignedQueue = "active" | "quickfix" | "on_hold";
+
+export function WorkerDashboard({ view, initialQueue = "active", initialTicketView = "available" }: {
+  view: WorkerView;
+  initialQueue?: AssignedQueue;
+  initialTicketView?: "available" | "history";
+}) {
   const [data, setData] = useState<WorkerDashboardData | null>(null);
-  const [activeTab, setActiveTab] = useState<WorkerQueueType>("active");
+  const [activeTab, setActiveTab] = useState<AssignedQueue>(initialQueue);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -85,31 +83,56 @@ export function WorkerDashboard() {
   // Claiming loading state per ticket
   const [claimingTicketId, setClaimingTicketId] = useState<string | null>(null);
 
-  async function loadDashboard() {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await apiFetch("/api/worker/dashboard");
-      if (!res.ok) {
-        if (res.status === 403) {
-          setError("Access restricted. This dashboard is only available for maintenance workers.");
-        } else {
-          setError("Unable to load worker dashboard. Please try again.");
+  const dashboardRequest = useRef<AbortController | null>(null);
+  const loadDashboard = useCallback(() => {
+    dashboardRequest.current?.abort();
+    const controller = new AbortController();
+    dashboardRequest.current = controller;
+    const { signal } = controller;
+    return apiFetch("/api/worker/dashboard", { signal })
+      .then(async (res) => {
+        if (signal?.aborted) return;
+        if (!res.ok) {
+          setError(res.status === 403
+            ? "Access restricted. This dashboard is only available for maintenance workers."
+            : "Unable to load worker dashboard. Please try again.");
+          return;
         }
-        return;
-      }
-      const dashboardData = (await res.json()) as WorkerDashboardData;
-      setData(dashboardData);
-    } catch {
-      setError("Network error loading dashboard.");
-    } finally {
-      setLoading(false);
-    }
-  }
+        const dashboardData = (await res.json()) as WorkerDashboardData;
+        if (signal?.aborted) return;
+        setData(dashboardData);
+        setError(null);
+      })
+      .catch(() => {
+        if (!signal?.aborted) setError("Network error loading dashboard.");
+      })
+      .finally(() => {
+        if (dashboardRequest.current === controller) {
+          dashboardRequest.current = null;
+          setLoading(false);
+        }
+      });
+  }, []);
 
   useEffect(() => {
     void loadDashboard();
-  }, []);
+    function refreshVisibleQueue() {
+      if (document.visibilityState !== "hidden" && !dashboardRequest.current) void loadDashboard();
+    }
+    const interval = window.setInterval(refreshVisibleQueue, 10_000);
+    document.addEventListener("visibilitychange", refreshVisibleQueue);
+    return () => {
+      dashboardRequest.current?.abort();
+      dashboardRequest.current = null;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refreshVisibleQueue);
+    };
+  }, [loadDashboard]);
+
+  function refreshDashboard() {
+    setLoading(true);
+    void loadDashboard();
+  }
 
   // Claim ticket handler
   async function handleClaim(ticket: TicketRecord) {
@@ -158,13 +181,13 @@ export function WorkerDashboard() {
       if (!res.ok) {
         notify({
           title: "Update Failed",
-          description: "Could not start work on this ticket.",
+          description: "Could not update this ticket. Refresh the queue to check its current assignment.",
           tone: "error",
         });
         return;
       }
       notify({
-        title: "Work Started",
+        title: ticket.status === "ASSIGNED" ? "Ticket accepted" : "Work resumed",
         description: `Ticket #${ticket.id} is now In Progress.`,
         tone: "success",
       });
@@ -244,21 +267,7 @@ export function WorkerDashboard() {
     setPhotoUploading(true);
     setPhotoError(null);
     try {
-      await ensureCsrfCookie();
-      const formData = new FormData();
-      formData.append("file", photoFile);
-
-      const res = await apiFetch(`/api/tickets/${photoTicket.id}/attachments`, {
-        method: "POST",
-        body: formData,
-      });
-
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => null);
-        setPhotoError(errorData?.message || "Failed to upload photo. Please try again.");
-        return;
-      }
-
+      await uploadTicketPhoto(String(photoTicket.id), photoFile);
       notify({
         title: "Photo Uploaded",
         description: `Proof of work image attached to Ticket #${photoTicket.id}.`,
@@ -268,8 +277,8 @@ export function WorkerDashboard() {
       setPhotoFile(null);
       setPhotoPreview(null);
       await loadDashboard();
-    } catch {
-      setPhotoError("Network error while uploading photo.");
+    } catch (error) {
+      setPhotoError(error instanceof Error ? error.message : "Could not upload the photo.");
     } finally {
       setPhotoUploading(false);
     }
@@ -280,277 +289,104 @@ export function WorkerDashboard() {
   }
 
   if (error && data === null) {
-    return <ErrorState title="Cannot load dashboard" description={error} onRetry={() => void loadDashboard()} />;
+    return <ErrorState title="Cannot load dashboard" description={error} onRetry={refreshDashboard} />;
   }
 
   if (data === null) {
     return null;
   }
 
-  const summary = data.summary || {
-    assigned: 0,
-    inProgress: 0,
-    awaitingParts: 0,
-    escalated: 0,
-    availableToClaim: 0,
-    quickFixCount: 0,
-    resolved: 0,
-    totalManaged: 0,
-  };
-  const activeWorkTickets = Array.isArray(data.assignedTickets) ? data.assignedTickets : [];
-  const quickFixTickets = Array.isArray(data.quickFixTickets) ? data.quickFixTickets : [];
-  const onHoldTickets = Array.isArray(data.onHoldTickets) ? data.onHoldTickets : [];
-  const claimableTickets = Array.isArray(data.availableToClaim) ? data.availableToClaim : [];
-  const historyTickets = Array.isArray(data.recentHistory) ? data.recentHistory : [];
+  const refresh = (
+    <Button type="button" variant="ghost" size="sm" onClick={refreshDashboard} disabled={loading}
+      className="gap-1.5 text-muted-foreground">
+      <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
+      Refresh
+    </Button>
+  );
+  const refreshError = error && <p role="alert" className="text-sm text-destructive">{error}</p>;
 
-  // Active list selection
-  const currentList =
-    activeTab === "active"
-      ? activeWorkTickets
-      : activeTab === "quickfix"
-      ? quickFixTickets
-      : activeTab === "on_hold"
-      ? onHoldTickets
-      : activeTab === "available"
-      ? claimableTickets
-      : historyTickets;
+  if (view === "overview") {
+    return <WorkerOverview data={data} />;
+  }
+
+  if (view === "tickets") {
+    return (
+      <div className="space-y-3">
+        <div className="flex flex-wrap justify-end gap-2">
+          {data.maintenanceCoordinator && <ButtonLink href="/app/work/dispatch" size="sm">Maintenance dispatch</ButtonLink>}
+          <ButtonLink href="/app/work" size="sm" variant="outline">Open assigned work</ButtonLink>
+          {refresh}
+        </div>
+        {refreshError}
+        <WorkerTicketBrowser data={data} initialView={initialTicketView} claimingId={claimingTicketId}
+          onClaim={(ticket) => void handleClaim(ticket)} />
+      </div>
+    );
+  }
+
+  if (view === "oversight" && data.maintenanceCoordinator) {
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap gap-2">
+          <ButtonLink href="/app/quickfix" size="sm" variant="outline">QuickFix queue</ButtonLink>
+          {(data.assignedTickets.length > 0 || data.onHoldTickets.length > 0) && (
+            <ButtonLink href="/app/work" size="sm" variant="outline">My assigned repairs</ButtonLink>
+          )}
+        </div>
+        <WorkerDispatchPanel />
+      </div>
+    );
+  }
+
+  const queues = {
+    active: { label: "Active work", icon: Wrench, title: "Your assigned work orders", empty: "No active work orders",
+      description: "Newly assigned, in-progress, and reopened repairs appear here.", tickets: data.assignedTickets },
+    quickfix: { label: "QuickFix", icon: QrCode, title: "Your active QuickFix repairs", empty: "No active QuickFix repairs",
+      description: "QuickFix repairs assigned to you appear here while they are active.",
+      tickets: data.assignedTickets.filter((ticket) => ticket.channel === "QUICKFIX") },
+    on_hold: { label: "On hold", icon: Clock, title: "Awaiting parts or escalation", empty: "No tickets on hold",
+      description: "Repairs waiting for parts or escalated for support appear here.", tickets: data.onHoldTickets },
+  };
+  const queue = queues[activeTab];
 
   return (
     <div className="space-y-6">
-      {/* Metrics Summary Row */}
-      <section aria-label="Maintenance Metrics Overview">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {/* Active Work Orders */}
-          <button
-            type="button"
-            onClick={() => setActiveTab("active")}
-            className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
-              activeTab === "active"
-                ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
-                : "border-border bg-card hover:border-border/80 hover:bg-muted/40"
-            }`}
-          >
-            <div className="flex w-full items-center justify-between text-muted-foreground">
-              <span className="text-xs font-semibold uppercase tracking-wider">Active Work</span>
-              <Wrench className="h-4 w-4 text-primary" />
-            </div>
-            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground">
-              {summary.assigned + summary.inProgress}
-            </div>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {summary.assigned} assigned · {summary.inProgress} in progress
-            </p>
-          </button>
-
-          {/* QuickFix Requests */}
-          <button
-            type="button"
-            onClick={() => setActiveTab("quickfix")}
-            className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
-              activeTab === "quickfix"
-                ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
-                : "border-border bg-card hover:border-border/80 hover:bg-muted/40"
-            }`}
-          >
-            <div className="flex w-full items-center justify-between text-muted-foreground">
-              <span className="text-xs font-semibold uppercase tracking-wider">QuickFix</span>
-              <QrCode className="h-4 w-4 text-amber-500" />
-            </div>
-            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground">
-              {summary.quickFixCount}
-            </div>
-            <p className="mt-0.5 text-xs text-muted-foreground">Rapid-response queue</p>
-          </button>
-
-          {/* On Hold / Support */}
-          <button
-            type="button"
-            onClick={() => setActiveTab("on_hold")}
-            className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
-              activeTab === "on_hold"
-                ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
-                : "border-border bg-card hover:border-border/80 hover:bg-muted/40"
-            }`}
-          >
-            <div className="flex w-full items-center justify-between text-muted-foreground">
-              <span className="text-xs font-semibold uppercase tracking-wider">On Hold</span>
-              <PauseCircle className="h-4 w-4 text-orange-500" />
-            </div>
-            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground">
-              {summary.awaitingParts + summary.escalated}
-            </div>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {summary.awaitingParts} parts · {summary.escalated} escalated
-            </p>
-          </button>
-
-          {/* Available to Claim */}
-          <button
-            type="button"
-            onClick={() => setActiveTab("available")}
-            className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
-              activeTab === "available"
-                ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
-                : "border-border bg-card hover:border-border/80 hover:bg-muted/40"
-            }`}
-          >
-            <div className="flex w-full items-center justify-between text-muted-foreground">
-              <span className="text-xs font-semibold uppercase tracking-wider">Claimable</span>
-              <Sparkles className="h-4 w-4 text-emerald-500" />
-            </div>
-            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground">
-              {summary.availableToClaim}
-            </div>
-            <p className="mt-0.5 text-xs text-muted-foreground">Ready to be picked up</p>
-          </button>
-
-          {/* Resolved History */}
-          <button
-            type="button"
-            onClick={() => setActiveTab("history")}
-            className={`col-span-2 sm:col-span-1 flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
-              activeTab === "history"
-                ? "border-primary bg-primary/5 ring-2 ring-primary/20 shadow-xs"
-                : "border-border bg-card hover:border-border/80 hover:bg-muted/40"
-            }`}
-          >
-            <div className="flex w-full items-center justify-between text-muted-foreground">
-              <span className="text-xs font-semibold uppercase tracking-wider">Resolved</span>
-              <CheckCircle2 className="h-4 w-4 text-blue-500" />
-            </div>
-            <div className="mt-2 text-2xl font-bold tracking-tight text-foreground">
-              {summary.resolved}
-            </div>
-            <p className="mt-0.5 text-xs text-muted-foreground">Completed repairs</p>
-          </button>
+      {view === "oversight" && (
+        <div className="flex flex-wrap gap-2" aria-label="Maintenance ticket queues">
+          <ButtonLink href="/app/repair-tickets" size="sm" variant="outline">Available work &amp; history</ButtonLink>
+          <ButtonLink href="/app/quickfix" size="sm" variant="outline">QuickFix queue</ButtonLink>
         </div>
-      </section>
-
-      {/* Queue Tabs Header */}
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant={activeTab === "active" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setActiveTab("active")}
-            className="gap-1.5"
-          >
-            <Wrench className="h-3.5 w-3.5" />
-            Active Work ({activeWorkTickets.length})
-          </Button>
-
-          <Button
-            type="button"
-            variant={activeTab === "quickfix" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setActiveTab("quickfix")}
-            className="gap-1.5"
-          >
-            <QrCode className="h-3.5 w-3.5" />
-            QuickFix ({quickFixTickets.length})
-          </Button>
-
-          <Button
-            type="button"
-            variant={activeTab === "on_hold" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setActiveTab("on_hold")}
-            className="gap-1.5"
-          >
-            <Clock className="h-3.5 w-3.5" />
-            On Hold / Support ({onHoldTickets.length})
-          </Button>
-
-          <Button
-            type="button"
-            variant={activeTab === "available" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setActiveTab("available")}
-            className="gap-1.5"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            Available to Claim ({claimableTickets.length})
-          </Button>
-
-          <Button
-            type="button"
-            variant={activeTab === "history" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setActiveTab("history")}
-            className="gap-1.5"
-          >
-            <PackageCheck className="h-3.5 w-3.5" />
-            History ({historyTickets.length})
-          </Button>
+          {(Object.keys(queues) as AssignedQueue[]).map((key) => {
+            const { label, icon: Icon, tickets } = queues[key];
+            return (
+              <Button key={key} type="button" size="sm" variant={activeTab === key ? "default" : "outline"}
+                aria-pressed={activeTab === key} onClick={() => setActiveTab(key)} className="gap-1.5">
+                <Icon className="size-4" />
+                {label} ({tickets.length})
+              </Button>
+            );
+          })}
         </div>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => void loadDashboard()}
-          disabled={loading}
-          className="gap-1 text-xs text-muted-foreground"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </Button>
+        {refresh}
       </div>
+      {refreshError}
 
-      {/* Queue Content List */}
       <section aria-labelledby="queue-heading" className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 id="queue-heading" className="font-heading text-lg font-semibold text-foreground">
-            {activeTab === "active" && "Your Assigned Work Orders"}
-            {activeTab === "quickfix" && "QuickFix Fast-Track Queue"}
-            {activeTab === "on_hold" && "Tickets Awaiting Parts or Escalation"}
-            {activeTab === "available" && "Open Tickets Available to Claim"}
-            {activeTab === "history" && "Recently Resolved Work Orders"}
-          </h2>
-          <span className="text-xs text-muted-foreground">{currentList.length} tickets</span>
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="queue-heading" className="font-heading text-lg font-semibold">{queue.title}</h2>
+          <span className="text-xs text-muted-foreground">{queue.tickets.length} tickets</span>
         </div>
 
-        {currentList.length === 0 ? (
-          <EmptyState
-            title={
-              activeTab === "active"
-                ? "No active work orders"
-                : activeTab === "quickfix"
-                ? "No QuickFix requests"
-                : activeTab === "on_hold"
-                ? "No tickets on hold"
-                : activeTab === "available"
-                ? "No open tickets to claim"
-                : "No completed work history yet"
-            }
-            description={
-              activeTab === "active"
-                ? "You currently have no tickets assigned to you in progress. Check the Available to Claim tab to accept new work."
-                : activeTab === "quickfix"
-                ? "No urgent QuickFix tasks are pending. Regular maintenance tickets remain in their respective queues."
-                : activeTab === "on_hold"
-                ? "None of your assigned tickets are currently waiting for replacement parts or escalation."
-                : activeTab === "available"
-                ? "All approved maintenance tickets have already been claimed or assigned."
-                : "Work tickets you resolve will appear here as your completed work history."
-            }
-            action={
-              activeTab === "active" && claimableTickets.length > 0 ? (
-                <Button type="button" onClick={() => setActiveTab("available")}>
-                  Browse {claimableTickets.length} Available Tickets
-                </Button>
-              ) : undefined
-            }
-          />
+        {queue.tickets.length === 0 ? (
+          <EmptyState title={queue.empty} description={queue.description}
+            action={activeTab === "active" ? <ButtonLink href="/app/repair-tickets">Browse available tickets</ButtonLink> : undefined} />
         ) : (
           <div className="space-y-3.5">
-            {currentList.map((ticket) => {
-              const isAssignedToMe = ticket.assignedWorkerId !== null;
-              const isClaimable =
-                ticket.status === "APPROVED" ||
-                (ticket.status === "SUBMITTED" && ticket.channel === "QUICKFIX");
-
+            {queue.tickets.map((ticket) => {
+              const workNote = ticket.events.findLast((event) => event.toStatus === ticket.status)?.note;
               return (
                 <div
                   key={ticket.id}
@@ -574,7 +410,7 @@ export function WorkerDashboard() {
                         )}
                         <span
                           className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                            ticket.priority === "HIGH"
+                            ["URGENT", "HIGH"].includes(ticket.priority)
                               ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
                               : ticket.priority === "MEDIUM"
                               ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
@@ -628,35 +464,31 @@ export function WorkerDashboard() {
                     {ticket.description}
                   </p>
 
-                  {/* Attachments preview count if any */}
+                  {workNote && (activeTab === "on_hold" || ["REOPENED", "REJECTED_RESOLUTION"].includes(ticket.status)) && (
+                    <div className="rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+                      <p className="font-medium">{activeTab === "on_hold" ? "Blocker" : "Reopening note"}</p>
+                      <p className="whitespace-pre-line text-muted-foreground">{workNote}</p>
+                    </div>
+                  )}
+
                   {ticket.attachments && ticket.attachments.length > 0 && (
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <Camera className="h-3.5 w-3.5" />
-                      <span>{ticket.attachments.length} attachment{ticket.attachments.length > 1 ? "s" : ""}</span>
+                    <div className="space-y-1">
+                      <TicketPhoto key={ticket.attachments[0].id} attachment={ticket.attachments[0]} />
+                      <p className="text-xs text-muted-foreground">
+                        {ticket.attachments.length} {ticket.attachments.length === 1 ? "photo" : "photos"}
+                      </p>
                     </div>
                   )}
 
                   {/* Action Bar */}
                   <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-border/60">
                     <div className="flex flex-wrap items-center gap-2">
-                      {/* Available/Claimable Ticket Actions */}
-                      {activeTab === "available" && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={claimingTicketId === ticket.id}
-                          onClick={() => void handleClaim(ticket)}
-                          className="gap-1.5"
-                        >
-                          <UserCheck className="h-3.5 w-3.5" />
-                          {claimingTicketId === ticket.id ? "Claiming…" : "Claim Ticket"}
-                        </Button>
+                      {ticket.channel === "QUICKFIX" && (
+                        <ButtonLink href="/app/quickfix" size="sm">Open QuickFix</ButtonLink>
                       )}
-
-                      {/* Active Ticket Actions */}
-                      {activeTab === "active" && (
+                      {ticket.channel !== "QUICKFIX" && activeTab !== "on_hold" && (
                         <>
-                          {ticket.status === "ASSIGNED" && (
+                          {["ASSIGNED", "REOPENED", "REJECTED_RESOLUTION"].includes(ticket.status) && (
                             <Button
                               type="button"
                               size="sm"
@@ -665,7 +497,7 @@ export function WorkerDashboard() {
                               className="gap-1.5"
                             >
                               <Play className="h-3.5 w-3.5" />
-                              Start Work
+                              {ticket.status === "ASSIGNED" ? "Accept & start work" : "Resume Work"}
                             </Button>
                           )}
 
@@ -758,7 +590,7 @@ export function WorkerDashboard() {
                       )}
 
                       {/* On Hold Queue Actions */}
-                      {activeTab === "on_hold" && (
+                      {ticket.channel !== "QUICKFIX" && activeTab === "on_hold" && (
                         <>
                           <Button
                             type="button"
@@ -771,58 +603,7 @@ export function WorkerDashboard() {
                             Resume Work
                           </Button>
 
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="default"
-                            onClick={() => {
-                              setTransitionTicket(ticket);
-                              setTransitionTarget({
-                                status: "RESOLVED",
-                                label: "Mark Resolved",
-                                requiresNote: true,
-                                prompt: "Describe the repairs performed to resolve this issue:",
-                                tone: "default",
-                              });
-                              setTransitionNote("");
-                              setTransitionError(null);
-                            }}
-                            className="gap-1.5"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Mark Resolved
-                          </Button>
-                        </>
-                      )}
-
-                      {/* QuickFix Queue Actions */}
-                      {activeTab === "quickfix" && (
-                        <>
-                          {isClaimable && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              disabled={claimingTicketId === ticket.id}
-                              onClick={() => void handleClaim(ticket)}
-                              className="gap-1.5"
-                            >
-                              <UserCheck className="h-3.5 w-3.5" />
-                              {claimingTicketId === ticket.id ? "Claiming…" : "Claim QuickFix"}
-                            </Button>
-                          )}
-                          {ticket.status === "ASSIGNED" && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              disabled={transitioning}
-                              onClick={() => void handleQuickStart(ticket)}
-                              className="gap-1.5"
-                            >
-                              <Play className="h-3.5 w-3.5" />
-                              Start Work
-                            </Button>
-                          )}
-                          {ticket.status === "IN_PROGRESS" && (
+                          {ticket.status === "AWAITING_PARTS" && (
                             <Button
                               type="button"
                               size="sm"
@@ -847,6 +628,7 @@ export function WorkerDashboard() {
                           )}
                         </>
                       )}
+
                     </div>
 
                     <ButtonLink

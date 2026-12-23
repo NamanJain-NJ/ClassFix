@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertCircle,
   Building2,
+  ChevronRight,
   ExternalLink,
   Package,
   PackageCheck,
@@ -36,6 +37,7 @@ import {
 } from "@/components/ui/table";
 import { ConfirmationDialog } from "@/components/feedback/confirmation-dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/states";
+import { useLiveRefresh } from "@/lib/hooks/use-live-refresh";
 import { apiFetch, ensureCsrfCookie } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import type { ClassroomAssetRecord } from "@/lib/admin/types";
@@ -60,26 +62,35 @@ export function AdminAssetManagementPanel() {
   const [statusTargetAsset, setStatusTargetAsset] = useState<ClassroomAssetRecord | null>(null);
   const [isTogglingStatus, setIsTogglingStatus] = useState(false);
 
-  async function loadAssets() {
+  async function loadAssets(signal?: AbortSignal) {
     try {
-      setLoading(true);
-      setError(null);
-      const res = await apiFetch("/api/admin/assets");
+      if (!signal) {
+        setLoading(true);
+        setError(null);
+      }
+      const res = await apiFetch("/api/admin/assets", { signal });
       if (!res.ok) {
         throw new Error("Failed to load assets inventory.");
       }
       const data = (await res.json()) as ClassroomAssetRecord[];
+      if (signal?.aborted) return;
       setAssets(data);
+      setError(null);
     } catch (err) {
+      if (signal?.aborted) return;
       setError(err instanceof Error ? err.message : "Failed to load assets.");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }
 
   useEffect(() => {
-    void loadAssets();
+    const controller = new AbortController();
+    void loadAssets(controller.signal);
+    return () => controller.abort();
   }, []);
+
+  useLiveRefresh(loadAssets, { paused: loading || Boolean(editingAsset || statusTargetAsset) });
 
   const filteredAssets = useMemo(() => {
     if (!assets) return [];
@@ -97,6 +108,17 @@ export function AdminAssetManagementPanel() {
       return true;
     });
   }, [assets, statusFilter, searchQuery]);
+
+  const assetGroups = new Map<string, ClassroomAssetRecord[]>();
+  for (const asset of filteredAssets) {
+    const type = asset.assetType.trim().toUpperCase();
+    const group = assetGroups.get(type);
+    if (group) {
+      group.push(asset);
+    } else {
+      assetGroups.set(type, [asset]);
+    }
+  }
 
   const activeCount = useMemo(() => {
     return assets ? assets.filter((a) => a.status === "ACTIVE").length : 0;
@@ -222,7 +244,7 @@ export function AdminAssetManagementPanel() {
       </div>
 
       {/* Quick link banner */}
-      <div className="flex items-center justify-between rounded-lg border border-border bg-muted/30 p-3 text-xs">
+      <div className="flex flex-col items-start gap-3 rounded-lg border border-border bg-muted/30 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <Building2 className="h-4 w-4 text-primary shrink-0" />
           <span>
@@ -265,94 +287,95 @@ export function AdminAssetManagementPanel() {
         </div>
       </div>
 
-      {/* Assets Table */}
-      <div className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Asset Tag</TableHead>
-              <TableHead>Asset Type</TableHead>
-              <TableHead>Assigned Classroom</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredAssets.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="h-32 text-center text-muted-foreground">
-                  No assets found matching your criteria.
-                </TableCell>
-              </TableRow>
-            ) : (
-              filteredAssets.map((asset) => (
-                <TableRow key={asset.id} data-testid={`asset-row-${asset.id}`}>
-                  <TableCell>
-                    <span className="font-mono text-xs font-semibold text-foreground bg-muted px-2 py-1 rounded border border-border">
-                      {asset.identifier}
-                    </span>
-                  </TableCell>
+      {assetGroups.size === 0 ? (
+        <EmptyState title="No assets found" description="Try a different search or status filter." />
+      ) : (
+        <div className="divide-y overflow-hidden rounded-xl border bg-card shadow-xs">
+          {[...assetGroups.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([type, records]) => (
+            <details key={type} className="group">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-muted/50 focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground group-open:rotate-90" aria-hidden="true" />
+                <span className="min-w-0 flex-1 font-medium break-words">{records[0].assetType.trim()}</span>
+                <span className="shrink-0 text-sm text-muted-foreground">
+                  {records.length} {records.length === 1 ? "item" : "items"}
+                </span>
+              </summary>
+              <Table aria-label={`${records[0].assetType.trim()} inventory`}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Asset Tag</TableHead>
+                    <TableHead>Assigned Classroom</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {records.map((asset) => (
+                  <TableRow key={asset.id} data-testid={`asset-row-${asset.id}`}>
+                    <TableCell>
+                      <span className="font-mono text-xs font-semibold text-foreground bg-muted px-2 py-1 rounded border border-border">
+                        {asset.identifier}
+                      </span>
+                    </TableCell>
 
-                  <TableCell>
-                    <span className="text-sm font-medium text-foreground">{asset.assetType}</span>
-                  </TableCell>
-
-                  <TableCell>
-                    <Link
-                      href={`/app/classrooms/${asset.classroomId}`}
-                      className="group inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
-                    >
-                      <Building2 className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary transition-colors" />
-                      <span>{asset.classroomLabel || `Room ${asset.classroomCode}`}</span>
-                    </Link>
-                  </TableCell>
-
-                  <TableCell>
-                    <Badge
-                      variant={asset.status === "ACTIVE" ? "outline" : "secondary"}
-                      className={
-                        asset.status === "ACTIVE"
-                          ? "text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-400 dark:bg-emerald-950/40 dark:border-emerald-800"
-                          : "text-muted-foreground"
-                      }
-                    >
-                      {asset.status === "ACTIVE" ? "Active" : "Retired"}
-                    </Badge>
-                  </TableCell>
-
-                  <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openEditModal(asset)}
-                        className="h-8 text-xs"
+                    <TableCell>
+                      <Link
+                        href={`/app/classrooms/${asset.classroomId}`}
+                        className="group inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
                       >
-                        Edit
-                      </Button>
+                        <Building2 className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary transition-colors" />
+                        <span>{asset.classroomLabel || `Room ${asset.classroomCode}`}</span>
+                      </Link>
+                    </TableCell>
 
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setStatusTargetAsset(asset)}
-                        className={`h-8 text-xs ${
+                    <TableCell>
+                      <Badge
+                        variant={asset.status === "ACTIVE" ? "outline" : "secondary"}
+                        className={
                           asset.status === "ACTIVE"
-                            ? "text-destructive hover:bg-destructive/10 hover:text-destructive"
-                            : "text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700"
-                        }`}
+                            ? "text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-400 dark:bg-emerald-950/40 dark:border-emerald-800"
+                            : "text-muted-foreground"
+                        }
                       >
-                        {asset.status === "ACTIVE" ? "Retire" : "Reactivate"}
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
+                        {asset.status === "ACTIVE" ? "Active" : "Retired"}
+                      </Badge>
+                    </TableCell>
+
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openEditModal(asset)}
+                          className="h-8 text-xs"
+                        >
+                          Edit
+                        </Button>
+
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setStatusTargetAsset(asset)}
+                          className={`h-8 text-xs ${
+                            asset.status === "ACTIVE"
+                              ? "text-destructive hover:bg-destructive/10 hover:text-destructive"
+                              : "text-emerald-700 hover:bg-emerald-50 hover:text-emerald-700 dark:text-emerald-300 dark:hover:bg-emerald-500/15 dark:hover:text-emerald-200"
+                          }`}
+                        >
+                          {asset.status === "ACTIVE" ? "Retire" : "Reactivate"}
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </details>
+          ))}
+        </div>
+      )}
 
       {/* Edit Asset Modal */}
       <Modal open={!!editingAsset} onOpenChange={(open) => !open && setEditingAsset(null)}>

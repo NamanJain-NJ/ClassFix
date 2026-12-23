@@ -47,7 +47,7 @@ public class ClassroomQueryService {
 
     @Transactional(readOnly = true)
     public List<ClassroomSummaryResponse> listVisible(ClassFixUserPrincipal principal) {
-        if (principal.getRole() == UserRole.ADMIN) {
+        if (principal.canManageCampus()) {
             return withCurrentSection(classroomRepository.findAll());
         }
         if (principal.getRole() != UserRole.CR) {
@@ -62,7 +62,7 @@ public class ClassroomQueryService {
     @Transactional(readOnly = true)
     public ClassroomSummaryResponse getVisible(ClassFixUserPrincipal principal, Long classroomId) {
         Classroom classroom = classroomAuthorizationService.requireClassroom(classroomId);
-        if (principal.getRole() == UserRole.ADMIN) {
+        if (principal.canManageCampus()) {
             return withCurrentSection(List.of(classroom)).getFirst();
         }
         if (principal.getRole() != UserRole.CR) {
@@ -76,7 +76,7 @@ public class ClassroomQueryService {
     public List<in.ac.kiet.classfix.web.dto.AssetResponse> listAssets(
             ClassFixUserPrincipal principal, Long classroomId) {
         Classroom classroom = classroomAuthorizationService.requireClassroom(classroomId);
-        if (principal.getRole() == UserRole.ADMIN) {
+        if (principal.canManageCampus()) {
             return assetRepository
                     .findByClassroom_IdAndStatusOrderByIdentifierAsc(classroom.getId(), in.ac.kiet.classfix.domain.AssetStatus.ACTIVE)
                     .stream()

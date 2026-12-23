@@ -22,15 +22,18 @@ public final class ClassFixUserPrincipal implements UserDetails, Serializable {
     private final String displayName;
     private final UserRole role;
     private final boolean enabled;
+    private final boolean maintenanceCoordinator;
 
-    public ClassFixUserPrincipal(
-            Long id, String email, String passwordHash, String displayName, UserRole role, boolean enabled) {
+    private ClassFixUserPrincipal(
+            Long id, String email, String passwordHash, String displayName, UserRole role,
+            boolean enabled, boolean maintenanceCoordinator) {
         this.id = id;
         this.email = email;
         this.passwordHash = passwordHash;
         this.displayName = displayName;
         this.role = role;
         this.enabled = enabled;
+        this.maintenanceCoordinator = maintenanceCoordinator;
     }
 
     public static ClassFixUserPrincipal from(User user) {
@@ -40,7 +43,8 @@ public final class ClassFixUserPrincipal implements UserDetails, Serializable {
                 user.getPasswordHash(),
                 user.getDisplayName(),
                 user.getRole(),
-                user.getStatus() == UserStatus.ACTIVE);
+                user.getStatus() == UserStatus.ACTIVE,
+                user.canDispatchMaintenance());
     }
 
     public Long getId() {
@@ -55,9 +59,21 @@ public final class ClassFixUserPrincipal implements UserDetails, Serializable {
         return role;
     }
 
+    public boolean isMaintenanceCoordinator() {
+        return maintenanceCoordinator;
+    }
+
+    public boolean canManageCampus() {
+        return role == UserRole.ADMIN || maintenanceCoordinator;
+    }
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
+        SimpleGrantedAuthority roleAuthority = new SimpleGrantedAuthority("ROLE_" + role.name());
+        if (maintenanceCoordinator) {
+            return List.of(roleAuthority, new SimpleGrantedAuthority("ROLE_MAINTENANCE_COORDINATOR"));
+        }
+        return List.of(roleAuthority);
     }
 
     @Override

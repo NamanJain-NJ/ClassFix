@@ -18,7 +18,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <AppShell session={session}>
-      <RoleGate role={session.role}>{children}</RoleGate>
+      <RoleGate role={session.role} maintenanceCoordinator={session.maintenanceCoordinator}>{children}</RoleGate>
     </AppShell>
   );
 }

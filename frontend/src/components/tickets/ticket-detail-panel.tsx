@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Image from "next/image";
+import { useCallback, useEffect, useState } from "react";
+import { WorkerPicker } from "@/components/admin/worker-picker";
+import type { UserDetailRecord } from "@/lib/admin/types";
+import { AVAILABILITY_LABELS } from "@/lib/worker/professions";
+import { TicketAssignmentHistory } from "@/components/tickets/ticket-assignment-history";
+import { TicketPhoto } from "@/components/tickets/ticket-photo";
 import {
   AlertCircle,
   ArrowRight,
@@ -11,17 +15,20 @@ import {
   Paperclip,
   Sparkles,
   UserCheck,
-  Wrench,
+  HardHat,
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
 
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmationDialog } from "@/components/feedback/confirmation-dialog";
 import { ErrorState, LoadingState } from "@/components/feedback/states";
+import { useLiveRefresh } from "@/lib/hooks/use-live-refresh";
 import { apiFetch, ensureCsrfCookie } from "@/lib/api";
+import { uploadTicketPhoto } from "@/lib/tickets/photo-api";
 import { notify } from "@/lib/notify";
 import { isTicketStatus, type TicketStatus } from "@/lib/tickets/status";
 import type { AllowedTransition, TicketRecord } from "@/lib/tickets/types";
@@ -56,7 +63,14 @@ function roleLabel(role?: string | null): string {
   }
 }
 
-export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
+export function TicketDetailPanel({ ticketId, isAdmin = false, isWorker = false, currentUserId }: {
+  ticketId: string;
+  isAdmin?: boolean;
+  isWorker?: boolean;
+  currentUserId?: string;
+}) {
+  const [selectedWorkerId, setSelectedWorkerId] = useState("");
+  const [workerProfile, setWorkerProfile] = useState<UserDetailRecord | null>(null);
   const [ticket, setTicket] = useState<TicketRecord | null>(null);
   const [transitions, setTransitions] = useState<AllowedTransition[]>([]);
   const [selectedTransition, setSelectedTransition] = useState<AllowedTransition | null>(null);
@@ -92,18 +106,7 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
     setPhotoUploading(true);
     setPhotoError(null);
     try {
-      await ensureCsrfCookie();
-      const formData = new FormData();
-      formData.append("file", file);
-      const res = await apiFetch(`/api/tickets/${ticketId}/attachments`, {
-        method: "POST",
-        body: formData,
-      });
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => null);
-        setPhotoError(errorData?.message || "Failed to upload photo.");
-        return;
-      }
+      await uploadTicketPhoto(ticketId, file);
       notify({
         title: "Photo Uploaded",
         description: "Attachment added successfully.",
@@ -113,66 +116,92 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
       if (refreshedRes.ok) {
         setTicket((await refreshedRes.json()) as TicketRecord);
       }
-    } catch {
-      setPhotoError("Network error while uploading photo.");
+    } catch (error) {
+      setPhotoError(error instanceof Error ? error.message : "Could not upload the photo.");
     } finally {
       setPhotoUploading(false);
     }
   }
 
-  useEffect(() => {
-    let isMounted = true;
-
-    async function loadData() {
-      try {
-        const res = await apiFetch(`/api/tickets/${encodeURIComponent(ticketId)}`);
-        if (res.status === 403) {
-          if (isMounted) setError("You do not have permission to view this ticket.");
-          return;
-        }
-        if (res.status === 404) {
-          if (isMounted) setError("This ticket was not found.");
-          return;
-        }
-        if (!res.ok) {
-          if (isMounted) setError("Failed to load ticket details.");
-          return;
-        }
-        const data = (await res.json()) as TicketRecord;
-        if (isMounted) setTicket(data);
-
-        // Fetch allowed transitions
-        const transRes = await apiFetch(`/api/tickets/${encodeURIComponent(ticketId)}/allowed-transitions`);
-        if (transRes.ok && isMounted) {
-          const transData = (await transRes.json()) as AllowedTransition[];
-          setTransitions(transData);
-        }
-
-        // Fetch QuickFix details if applicable
-        try {
-          const qfRes = await apiFetch(`/api/quickfix/tickets/${encodeURIComponent(ticketId)}`);
-          if (qfRes.ok && isMounted) {
-            setQuickFix((await qfRes.json()) as QuickFixRequestRecord);
-          } else if (isMounted) {
-            setQuickFix(null);
-          }
-        } catch {
-          if (isMounted) setQuickFix(null);
-        }
-      } catch {
-        if (isMounted) setError("Network error loading ticket.");
+  const loadTicket = useCallback(async (signal?: AbortSignal) => {
+    const id = encodeURIComponent(ticketId);
+    try {
+      const res = await apiFetch(`/api/tickets/${id}`, { signal });
+      if (signal?.aborted) return;
+      if (res.status === 401 || res.status === 403 || res.status === 404) {
+        setTicket(null);
+        setTransitions([]);
+        setQuickFix(null);
+        setError(res.status === 404 ? "This ticket was not found." : "You do not have permission to view this ticket.");
+        return;
       }
+      if (!res.ok) throw new Error("Ticket lookup failed");
+      const data = (await res.json()) as TicketRecord;
+      if (signal?.aborted) return;
+      setTicket(data);
+      setError(null);
+
+      const transRes = await apiFetch(`/api/tickets/${id}/allowed-transitions`, { signal });
+      if (transRes.ok) {
+        const actions = (await transRes.json()) as AllowedTransition[];
+        if (!signal?.aborted) setTransitions(actions);
+      } else if (!signal?.aborted) {
+        setTransitions([]);
+      }
+
+      const qfRes = await apiFetch(`/api/quickfix/tickets/${id}`, { signal });
+      if (qfRes.ok) {
+        const request = (await qfRes.json()) as QuickFixRequestRecord;
+        if (!signal?.aborted) setQuickFix(request);
+      } else if (qfRes.status === 404 && !signal?.aborted) {
+        setQuickFix(null);
+      }
+    } catch {
+      if (!signal?.aborted) setError("Could not refresh ticket details.");
     }
-
-    void loadData();
-
-    return () => {
-      isMounted = false;
-    };
   }, [ticketId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadTicket(controller.signal);
+    return () => controller.abort();
+  }, [loadTicket]);
+
+  useLiveRefresh(loadTicket, {
+    paused: Boolean(selectedTransition) || saving || photoUploading || requestingQuickFix || qfVerifyOpen,
+    scope: ticketId,
+    intervalMs: 10_000,
+  });
+
+  const assignedWorkerId = ticket?.assignedWorker?.id ?? ticket?.assignedWorkerId;
+  useEffect(() => {
+    if (!isAdmin || !assignedWorkerId) return;
+    const controller = new AbortController();
+    void apiFetch(`/api/admin/users/${encodeURIComponent(assignedWorkerId)}`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const profile = (await res.json()) as UserDetailRecord;
+        if (!controller.signal.aborted) setWorkerProfile(profile);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [isAdmin, assignedWorkerId]);
+
+  const assignedProfile = isAdmin && workerProfile?.id === assignedWorkerId ? workerProfile : null;
+
+  function openAction(transition: AllowedTransition) {
+    setSelectedWorkerId("");
+    setSelectedTransition(transition);
+    setActionNote("");
+    setActionError(null);
+  }
 
   async function executeAction() {
     if (!ticket || !selectedTransition) {
+      return;
+    }
+    if (selectedTransition.targetStatus === "ASSIGNED" && !selectedWorkerId) {
+      setActionError("Select an eligible maintenance worker.");
       return;
     }
     if (selectedTransition.requiresNote && actionNote.trim().length === 0) {
@@ -188,16 +217,17 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
         method: "POST",
         body: JSON.stringify({
           targetStatus: selectedTransition.targetStatus,
+          workerId: selectedTransition.targetStatus === "ASSIGNED" ? selectedWorkerId : undefined,
           note: actionNote.trim() || undefined,
         }),
       });
 
       if (!res.ok) {
         const errorData = await res.json().catch(() => null);
-        setActionError(
-          errorData?.message ||
-            `Could not update ticket to ${selectedTransition.label}. Please try again.`,
-        );
+        const ineligible = errorData?.error === "worker_unavailable" || errorData?.error === "invalid_worker";
+        setActionError(ineligible
+          ? "This worker is no longer eligible. Reopen the picker to refresh the list."
+          : errorData?.message || `Could not update ticket to ${selectedTransition.label}. Please try again.`);
         return;
       }
 
@@ -206,9 +236,10 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
       setSelectedTransition(null);
       setActionNote("");
 
+      const accepted = isWorker && ticket.status === "ASSIGNED" && updated.status === "IN_PROGRESS";
       notify({
-        title: "Ticket status updated",
-        description: `Status changed to ${selectedTransition.label}.`,
+        title: accepted ? "Ticket accepted" : "Ticket status updated",
+        description: accepted ? "The repair is now in progress." : `Status changed to ${updated.status.replaceAll("_", " ").toLowerCase()}.`,
         tone: "success",
       });
 
@@ -311,23 +342,35 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
   }
 
   if (error && ticket === null) {
-    return <ErrorState title="Cannot open ticket" description={error} onRetry={() => window.location.reload()} />;
+    return <ErrorState title="Cannot open ticket" description={error} onRetry={() => void loadTicket()} />;
   }
   if (ticket === null) {
     return <LoadingState label="Loading ticket details..." />;
   }
 
+  const assignmentAction = isWorker
+    ? transitions.find((transition) => transition.targetStatus === "ASSIGNED")
+    : undefined;
+  const acceptanceAction = isWorker && ticket.status === "ASSIGNED" && (!quickFix || ticket.channel !== "QUICKFIX")
+    ? transitions.find((transition) => transition.targetStatus === "IN_PROGRESS")
+    : undefined;
+  const canAddPhoto = !isAdmin
+    && (!isWorker || (currentUserId !== undefined && ticket.assignedWorkerId === currentUserId));
+  const otherActions = ((isAdmin && !isWorker) || (ticket.channel === "QUICKFIX" && quickFix) ? [] : transitions).filter((transition) =>
+    transition !== assignmentAction && transition !== acceptanceAction,
+  );
+
   return (
     <div className="space-y-6">
+      {error && <p role="status" className="text-sm text-destructive">{error}</p>}
       {/* Ticket Header & Location Context Card */}
-      <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4">
+      <div className="space-y-5 rounded-xl border bg-card p-4 shadow-xs sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-primary uppercase tracking-wider">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-xs font-semibold break-all text-primary">
                 Ticket #{ticket.id}
               </span>
-              <span className="text-muted-foreground">·</span>
               <p className="text-sm font-medium text-muted-foreground">
                 Classroom {ticket.classroomCode} · {ticket.classroomLabel}
               </p>
@@ -372,18 +415,73 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
             </div>
           )}
 
-          {ticket.assignedWorkerName && (
-            <div className="flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-primary">
-              <Wrench className="h-3 w-3" />
-              <span className="font-medium">Assigned to: {ticket.assignedWorkerName}</span>
-            </div>
-          )}
         </div>
+
+        <section aria-labelledby="assigned-worker-heading" className="space-y-2 rounded-lg border bg-muted/30 p-4">
+          <h3 id="assigned-worker-heading" className="flex items-center gap-2 text-sm font-semibold">
+            <HardHat className="size-4 text-primary" />
+            Assigned Maintenance Worker
+          </h3>
+          {ticket.assignedWorker || ticket.assignedWorkerName ? (
+            <>
+              <p className="font-medium">{ticket.assignedWorker?.name ?? ticket.assignedWorkerName}</p>
+              <p className="text-sm text-muted-foreground">{ticket.assignedWorker?.profession || "Profession not set"}</p>
+              <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+                {ticket.assignedWorker?.assignedAt && (
+                  <div><dt className="text-muted-foreground">Assigned on</dt><dd>{formatWhen(ticket.assignedWorker.assignedAt)}</dd></div>
+                )}
+                <div><dt className="text-muted-foreground">Ticket status</dt><dd>{ticket.status.replaceAll("_", " ")}</dd></div>
+                {assignedProfile?.employeeId && (
+                  <div><dt className="text-muted-foreground">Employee ID</dt><dd>{assignedProfile.employeeId}</dd></div>
+                )}
+                {assignedProfile?.workerAvailability && (
+                  <div><dt className="text-muted-foreground">Availability</dt><dd>{AVAILABILITY_LABELS[assignedProfile.status === "ACTIVE" ? assignedProfile.workerAvailability : "UNAVAILABLE"]}</dd></div>
+                )}
+                {assignedProfile?.maintenanceUnit && (
+                  <div><dt className="text-muted-foreground">Maintenance unit</dt><dd>{assignedProfile.maintenanceUnit}</dd></div>
+                )}
+                {assignedProfile?.email && (
+                  <div><dt className="text-muted-foreground">Email</dt><dd className="break-all">{assignedProfile.email}</dd></div>
+                )}
+                {assignedProfile?.contactNumber && (
+                  <div><dt className="text-muted-foreground">Phone</dt><dd>{assignedProfile.contactNumber}</dd></div>
+                )}
+              </dl>
+              {isAdmin && assignedProfile?.role === "MAINTENANCE_WORKER" && (
+                <ButtonLink href={`/app/workers?worker=${encodeURIComponent(assignedProfile.id)}`} size="sm" variant="outline">
+                  View worker profile
+                </ButtonLink>
+              )}
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">{assignmentAction ? "Ready for assignment" : "Worker assignment pending"}</p>
+          )}
+          {ticket.status === "ASSIGNED" && (
+            <p className="text-sm text-muted-foreground">Awaiting worker acceptance</p>
+          )}
+          {assignmentAction && (
+            <Button type="button" size="sm" onClick={() => openAction(assignmentAction)}>
+              {assignmentAction.label}
+            </Button>
+          )}
+          {acceptanceAction && (
+            <Button type="button" size="sm" onClick={() => openAction({
+              ...acceptanceAction,
+              label: "Accept & start work",
+            })}>
+              Accept &amp; start work
+            </Button>
+          )}
+        </section>
+
+        {isWorker && ticket.channel === "QUICKFIX" && quickFix && (
+          <ButtonLink href="/app/quickfix" variant="outline" size="sm">Open QuickFix repairs</ButtonLink>
+        )}
 
         {/* Issue Description */}
         <div className="pt-2 border-t border-border/60">
           <h4 className="text-xs font-semibold uppercase text-muted-foreground mb-1">Description</h4>
-          <p className="text-sm text-foreground whitespace-pre-line">{ticket.description}</p>
+          <p className="text-base leading-relaxed wrap-break-word whitespace-pre-line text-foreground">{ticket.description}</p>
         </div>
 
         {/* Attachments Section */}
@@ -393,7 +491,8 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
               <Paperclip className="h-3 w-3" />
               Attachments ({ticket.attachments ? ticket.attachments.length : 0})
             </h4>
-            <label className="cursor-pointer inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+            {canAddPhoto && (
+            <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm font-medium text-primary hover:bg-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
               <Camera className="h-3.5 w-3.5" />
               <span>{photoUploading ? "Uploading..." : "Add Photo"}</span>
               <input
@@ -408,6 +507,7 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
                 className="sr-only"
               />
             </label>
+            )}
           </div>
 
           {photoError && (
@@ -416,33 +516,17 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
 
           {ticket.attachments && ticket.attachments.length > 0 ? (
             <div className="flex flex-wrap gap-3">
-              {ticket.attachments.map((att) => (
-                <div key={att.id} className="relative rounded-lg border border-border overflow-hidden bg-muted/30">
-                  {att.contentType.startsWith("image/") ? (
-                    <Image
-                      src={att.url}
-                      alt={att.originalFilename}
-                      width={120}
-                      height={90}
-                      unoptimized
-                      className="h-20 w-28 object-cover"
-                    />
-                  ) : (
-                    <div className="h-20 w-28 flex items-center justify-center text-xs text-muted-foreground p-2 text-center">
-                      {att.originalFilename}
-                    </div>
-                  )}
-                  <p className="text-[10px] text-muted-foreground p-1 truncate max-w-[112px]">
-                    {att.originalFilename}
-                  </p>
-                </div>
+              {ticket.attachments.map((attachment) => (
+                <TicketPhoto key={attachment.id} attachment={attachment} />
               ))}
             </div>
-          ) : null}
+          ) : (
+            <p className="text-sm text-muted-foreground">No photos attached.</p>
+          )}
         </div>
 
 
-        <div className="flex items-center justify-between text-caption text-muted-foreground pt-1 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-caption text-muted-foreground">
           <span>
             Channel: {ticket.channel === "QUICKFIX" ? "QuickFix (Fast Track)" : "Standard Report"}
           </span>
@@ -512,7 +596,7 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
           )}
 
           {/* QuickFix CR Verification Controls */}
-          {quickFix.status === "RESOLVED" && ticket.status === "VERIFICATION_PENDING" && (
+          {!isAdmin && !isWorker && quickFix.status === "RESOLVED" && ticket.status === "VERIFICATION_PENDING" && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
               <span className="text-xs font-medium text-foreground">
                 The worker has submitted resolution. Please verify:
@@ -580,7 +664,7 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
       )}
 
       {/* Upgrade to QuickFix banner for eligible Standard tickets */}
-      {ticket.channel === "STANDARD" && !quickFix && !["VERIFIED", "CLOSED", "CANCELLED"].includes(ticket.status) && (
+      {!isAdmin && !isWorker && ticket.channel === "STANDARD" && !quickFix && !["RESOLVED", "VERIFICATION_PENDING", "VERIFIED", "CLOSED", "CANCELLED"].includes(ticket.status) && (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-dashed border-primary/40 bg-primary/5 p-4 text-xs">
           <div className="space-y-0.5">
             <span className="font-semibold text-primary flex items-center gap-1.5">
@@ -604,18 +688,18 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
       )}
 
       {/* Dynamic Lifecycle Workflow Actions Bar */}
-      {transitions.length > 0 && (
+      {otherActions.length > 0 && (
         <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
               <UserCheck className="h-4 w-4 text-primary" />
-              Available Workflow Actions
+              {isAdmin ? "Administrative actions" : "Available Workflow Actions"}
             </h3>
             <span className="text-xs text-muted-foreground">Role-authorized status transitions</span>
           </div>
 
           <div className="flex flex-wrap gap-2.5">
-            {transitions.map((trans) => {
+            {otherActions.map((trans) => {
               let variant: "default" | "outline" | "destructive" = "outline";
               if (trans.tone === "primary") variant = "default";
               if (trans.tone === "destructive") variant = "destructive";
@@ -626,11 +710,7 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
                   type="button"
                   variant={variant}
                   size="sm"
-                  onClick={() => {
-                    setSelectedTransition(trans);
-                    setActionNote("");
-                    setActionError(null);
-                  }}
+                  onClick={() => openAction(trans)}
                   className="gap-1.5"
                 >
                   {trans.tone === "primary" && <CheckCircle2 className="h-3.5 w-3.5" />}
@@ -643,7 +723,9 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
       )}
 
       {/* Ticket History Timeline */}
-      <section className="space-y-3" aria-labelledby="history-heading">
+      {isAdmin && <TicketAssignmentHistory key={ticket.id} ticketId={ticket.id} refreshKey={ticket.events.at(-1)?.id ?? ticket.updatedAt} />}
+
+      <section className="space-y-4 rounded-xl border bg-card p-4 shadow-xs sm:p-6" aria-labelledby="history-heading">
         <div className="flex items-center justify-between">
           <h3 id="history-heading" className="font-heading font-semibold text-foreground">
             Status History & Audit Trail
@@ -657,8 +739,8 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
           <ol className="relative border-l border-border/80 ml-3 space-y-4 pl-4 pt-1">
             {ticket.events.map((event) => (
               <li key={event.id} className="relative">
-                <span className="absolute -left-[23px] top-1.5 h-2.5 w-2.5 rounded-full bg-primary ring-4 ring-background" />
-                <div className="rounded-lg border border-border/70 bg-card p-3 shadow-xs space-y-1">
+                <span className="absolute -left-[23px] top-1.5 h-2.5 w-2.5 rounded-full bg-primary ring-4 ring-card" />
+                <div className="space-y-1 rounded-lg bg-muted/50 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-xs">
                       {event.fromStatus ? (
@@ -708,24 +790,28 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
           }}
           title={selectedTransition.label}
           description={
-            selectedTransition.notePrompt ||
-            `Are you sure you want to transition this ticket to ${selectedTransition.label}?`
+            acceptanceAction && selectedTransition.targetStatus === acceptanceAction.targetStatus
+              ? "Accept this assignment and move the ticket to In progress."
+              : selectedTransition.notePrompt || `Continue with ${selectedTransition.label.toLowerCase()}?`
           }
           confirmLabel={selectedTransition.label}
           tone={selectedTransition.tone === "destructive" ? "destructive" : "default"}
           isConfirming={saving}
           onConfirm={() => void executeAction()}
         >
-          {selectedTransition.requiresNote && (
+          {selectedTransition.targetStatus === "ASSIGNED" && (
+            <WorkerPicker ticket={ticket} value={selectedWorkerId} onChange={setSelectedWorkerId} coordinator={isWorker} />
+          )}
+          {(selectedTransition.requiresNote || selectedTransition.targetStatus === "ASSIGNED") && (
             <div className="mt-3 space-y-2">
               <Field
                 id="transition-note"
                 label="Action Note"
-                hint={selectedTransition.notePrompt || "Mandatory justification"}
+                hint={selectedTransition.notePrompt || (selectedTransition.requiresNote ? "Mandatory justification" : "Optional dispatch instructions")}
               >
                 <Textarea
                   id="transition-note"
-                  required
+                  required={selectedTransition.requiresNote}
                   maxLength={4000}
                   rows={3}
                   value={actionNote}
@@ -735,14 +821,9 @@ export function TicketDetailPanel({ ticketId }: { ticketId: string }) {
                 />
               </Field>
 
-              {actionError && (
-                <div className="flex items-center gap-2 text-xs text-destructive">
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                  <span>{actionError}</span>
-                </div>
-              )}
             </div>
           )}
+          {actionError && <p role="alert" className="text-xs text-destructive">{actionError}</p>}
         </ConfirmationDialog>
       )}
 

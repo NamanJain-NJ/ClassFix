@@ -16,6 +16,7 @@ import { apiFetch } from "@/lib/api";
 import { notify } from "@/lib/notify";
 
 const mockDashboardData: WorkerDashboardData = {
+  profession: "Electrician",
   summary: {
     assigned: 1,
     inProgress: 1,
@@ -186,54 +187,36 @@ describe("WorkerDashboard", () => {
     vi.clearAllMocks();
   });
 
-  it("renders loading state initially and then shows metric cards and active work orders", async () => {
-    vi.mocked(apiFetch).mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => mockDashboardData,
-    } as Response);
+  it("shows a workload overview with links to distinct modules", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce(Response.json(mockDashboardData));
+    render(<WorkerDashboard view="overview" />);
 
-    render(<WorkerDashboard />);
-
-    expect(screen.getByText("Loading maintenance task queues and dashboard...")).toBeDefined();
-
-    await waitFor(() => {
-      expect(screen.getByText("Your Assigned Work Orders")).toBeDefined();
-    });
-
-    // Check summary cards
-    expect(screen.getByText("Active Work")).toBeDefined();
-    expect(screen.getByText("QuickFix")).toBeDefined();
-    expect(screen.getByText("On Hold")).toBeDefined();
-    expect(screen.getByText("Claimable")).toBeDefined();
-    expect(screen.getByText("Resolved")).toBeDefined();
-
-    // Check ticket content
-    expect(screen.getByText("Air conditioner leaking water on row 2")).toBeDefined();
-    expect(screen.getByText("Ceiling fan speed regulator unresponsive")).toBeDefined();
-    expect(screen.getByText("AC-205-1")).toBeDefined();
+    expect(await screen.findByRole("heading", { name: "Next repairs" })).toBeInTheDocument();
+    expect(screen.getByText(/Profession · Electrician/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /On hold/ })).toHaveAttribute("href", "/app/oversight?queue=on_hold");
+    expect(screen.getByRole("link", { name: /Resolved/ })).toHaveAttribute("href", "/app/repair-tickets?view=history");
+    expect(screen.queryByRole("button", { name: /Mark Resolved|Claim ticket/i })).not.toBeInTheDocument();
   });
 
-  it("switches tabs and displays available to claim tickets with Claim button", async () => {
-    vi.mocked(apiFetch).mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => mockDashboardData,
-    } as Response);
+  it("searches claimable tickets, suggests profession matches, and opens repair history", async () => {
+    const unrelated = { ...mockDashboardData.availableToClaim[0], id: "106", category: "Furniture", description: "Desk needs repair" };
+    vi.mocked(apiFetch).mockResolvedValueOnce(Response.json({
+      ...mockDashboardData, availableToClaim: [unrelated, ...mockDashboardData.availableToClaim],
+    }));
+    render(<WorkerDashboard view="tickets" />);
 
-    render(<WorkerDashboard />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Your Assigned Work Orders")).toBeDefined();
-    });
-
-    // Click Available to Claim tab
-    const claimTab = screen.getByRole("button", { name: /Available to Claim/i });
-    fireEvent.click(claimTab);
-
-    expect(screen.getByText("Open Tickets Available to Claim")).toBeDefined();
-    expect(screen.getByText("Table switch socket sparking")).toBeDefined();
-    expect(screen.getByRole("button", { name: /Claim Ticket/i })).toBeDefined();
+    expect(await screen.findByRole("heading", { name: "Open tickets available to claim" })).toBeInTheDocument();
+    expect(screen.getByText("Profession match")).toBeInTheDocument();
+    expect(screen.getByText("Desk needs repair")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Matches my profession/i }));
+    expect(screen.queryByText("Desk needs repair")).not.toBeInTheDocument();
+    const search = screen.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "missing" } });
+    expect(screen.getByText("No matching tickets")).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: /Recent history/i }));
+    expect(screen.getByText("LED tube flickering")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Claim ticket/i })).not.toBeInTheDocument();
   });
 
   it("handles claiming a ticket successfully and refreshes the dashboard", async () => {
@@ -257,15 +240,9 @@ describe("WorkerDashboard", () => {
         }),
       } as Response);
 
-    render(<WorkerDashboard />);
+    render(<WorkerDashboard view="tickets" />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Your Assigned Work Orders")).toBeDefined();
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: /Available to Claim/i }));
-
-    const claimButton = screen.getByRole("button", { name: /Claim Ticket/i });
+    const claimButton = await screen.findByRole("button", { name: /Claim Ticket/i });
     fireEvent.click(claimButton);
 
     await waitFor(() => {
@@ -285,11 +262,13 @@ describe("WorkerDashboard", () => {
       json: async () => mockDashboardData,
     } as Response);
 
-    render(<WorkerDashboard />);
+    render(<WorkerDashboard view="assigned" />);
 
     await waitFor(() => {
-      expect(screen.getByText("Your Assigned Work Orders")).toBeDefined();
+      expect(screen.getByText("Your assigned work orders")).toBeDefined();
     });
+
+    expect(screen.queryByRole("button", { name: /Available to claim|Recent history/i })).not.toBeInTheDocument();
 
     // Ticket 102 is IN_PROGRESS, so "Mark Resolved" button is visible
     const resolveButton = screen.getByRole("button", { name: /Mark Resolved/i });

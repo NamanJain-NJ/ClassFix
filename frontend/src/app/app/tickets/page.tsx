@@ -1,46 +1,25 @@
-import { AdminTicketsPanel } from "@/components/admin/admin-tickets-panel";
+import { redirect } from "next/navigation";
 import { DashboardPage } from "@/components/app/dashboard-page";
-import { UnimplementedFeature } from "@/components/app/unimplemented-feature";
 import { ButtonLink } from "@/components/ui/button-link";
 import { MyTicketsPanel } from "@/components/tickets/my-tickets-panel";
+import { canManageCampus } from "@/lib/auth/roles";
 import { getCurrentSession } from "@/lib/auth/session";
 
-import { WorkerDashboard } from "@/components/worker/worker-dashboard";
-
-export default async function TicketsPage() {
+export default async function TicketsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
   const session = await getCurrentSession();
 
-  if (session?.role === "ADMIN") {
-    return (
-      <DashboardPage
-        title="Ticket Management"
-        description="Campus-wide maintenance requests, triage, worker assignment, and status lifecycle."
-      >
-        <AdminTicketsPanel />
-      </DashboardPage>
-    );
-  }
+  if (canManageCampus(session)) redirect("/app/oversight");
 
   if (session?.role === "MAINTENANCE_WORKER") {
-    return (
-      <DashboardPage
-        title="Maintenance Tasks"
-        description="Assigned work orders, claimable tasks, and repair history."
-      >
-        <WorkerDashboard />
-      </DashboardPage>
-    );
+    const { view } = await searchParams;
+    redirect(view === "history" ? "/app/repair-tickets?view=history" : "/app/repair-tickets");
   }
 
-  if (session?.role !== "CR") {
-    return (
-      <DashboardPage title="Tickets" description="Tickets visible to the signed-in role.">
-        <UnimplementedFeature title="Tickets" summary="Administrator ticket queues are not part of this phase." />
-        <UnimplementedFeature title="Tickets" summary="Ticket queue is not available for this role." />
-      </DashboardPage>
-    );
-  }
-
+  if (!session) redirect("/access");
 
   return (
     <DashboardPage

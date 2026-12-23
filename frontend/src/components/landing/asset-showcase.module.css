@@ -1,0 +1,138 @@
+.scene {
+  overflow: hidden;
+  isolation: isolate;
+  padding: 1.5rem;
+  background-color: var(--background);
+  background-image: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--primary) 13%, var(--card)),
+    transparent 70%
+  );
+}
+
+.artwork {
+  position: relative;
+  width: min(100%, 17rem);
+  aspect-ratio: 1;
+}
+
+.illustration {
+  z-index: 1;
+  object-fit: contain;
+  object-position: center;
+  translate: 0 var(--artwork-offset, 0%);
+}
+
+/* Compensate for uneven transparent margins in the source artwork. */
+.artwork:is([data-asset="projector"], [data-asset="desk-charging-outlets"], [data-asset="ceiling-light"]) {
+  --artwork-offset: -5%;
+}
+
+.artwork[data-asset="fan"] {
+  --artwork-offset: -4%;
+}
+
+.artwork:is([data-asset="desk"], [data-asset="electrical-panel"]) {
+  --artwork-offset: -1.5%;
+}
+
+.slide {
+  grid-area: 1 / 1;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.slide[data-active="true"] {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .slide {
+    transition: opacity 600ms ease-in-out, visibility 600ms;
+  }
+
+  .artwork[data-active="true"][data-asset="projector"] .illustration {
+    animation: lens-warmup 900ms ease-out;
+  }
+
+  .artwork[data-active="true"][data-asset="smart-board"] .illustration {
+    animation: screen-wake 750ms ease-out;
+  }
+
+  .artwork[data-active="true"][data-asset="air-conditioner"]::before {
+    position: absolute;
+    width: 58%;
+    height: 24%;
+    top: 53%;
+    left: 21%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse, color-mix(in srgb, var(--primary) 25%, transparent), transparent 70%);
+    content: "";
+    animation: airflow 1200ms ease-out both;
+  }
+
+  .artwork[data-active="true"][data-asset="fan"] .illustration {
+    animation: fan-settle 700ms ease-out;
+  }
+
+  .artwork[data-active="true"][data-asset="desk"] .illustration {
+    animation: desk-settle 650ms ease-out;
+  }
+
+  .artwork[data-active="true"][data-asset="desk-charging-outlets"] .illustration {
+    animation: outlet-focus 550ms ease-out;
+  }
+
+  .artwork[data-active="true"][data-asset="ceiling-light"] .illustration {
+    animation: light-warmup 1050ms ease-out;
+  }
+
+  .artwork[data-active="true"][data-asset="electrical-panel"] .illustration {
+    animation: panel-reveal 650ms ease-out;
+  }
+}
+
+@keyframes lens-warmup {
+  0% { filter: brightness(0.88); }
+  58% { filter: brightness(1.12) drop-shadow(0 0 9px rgb(104 170 255 / 45%)); }
+  100% { filter: brightness(1); }
+}
+
+@keyframes screen-wake {
+  from { filter: brightness(0.78) saturate(0.65); }
+  to { filter: brightness(1) saturate(1); }
+}
+
+@keyframes airflow {
+  from { opacity: 0.85; transform: translateY(0) scaleX(0.8); }
+  to { opacity: 0; transform: translateY(30px) scaleX(1.2); }
+}
+
+@keyframes fan-settle {
+  0% { transform: rotate(-6deg); }
+  65% { transform: rotate(2deg); }
+  100% { transform: rotate(0); }
+}
+
+@keyframes desk-settle {
+  0% { transform: translateY(-7px) rotate(-2deg); }
+  68% { transform: translateY(1px) rotate(0.5deg); }
+  100% { transform: translateY(0) rotate(0); }
+}
+
+@keyframes outlet-focus {
+  from { transform: scale(0.96); }
+  to { transform: scale(1); }
+}
+
+@keyframes light-warmup {
+  0% { filter: brightness(0.76); }
+  62% { filter: brightness(1.15) drop-shadow(0 0 14px rgb(255 222 141 / 65%)); }
+  100% { filter: brightness(1); }
+}
+
+@keyframes panel-reveal {
+  from { transform: perspective(680px) rotateY(-16deg); }
+  to { transform: perspective(680px) rotateY(0); }
+}

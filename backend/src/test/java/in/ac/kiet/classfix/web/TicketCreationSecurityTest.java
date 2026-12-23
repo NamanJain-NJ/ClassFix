@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -302,13 +304,33 @@ class TicketCreationSecurityTest {
         MockMultipartFile imageFile = new MockMultipartFile(
                 "file", "leak.png", "image/png", new byte[] {1, 2, 3, 4});
 
-        mockMvc.perform(multipart("/api/tickets/" + ticketId + "/attachments")
+        MvcResult upload = mockMvc.perform(multipart("/api/tickets/" + ticketId + "/attachments")
                         .file(imageFile)
                         .with(csrf())
                         .session(session))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.originalFilename").value("leak.png"))
-                .andExpect(jsonPath("$.contentType").value("image/png"));
+                .andExpect(jsonPath("$.contentType").value("image/png"))
+                .andReturn();
+
+        String photoUrl = objectMapper.readTree(upload.getResponse().getContentAsString()).get("url").asText();
+        mockMvc.perform(get("/api/tickets/" + ticketId).session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attachments[0].url").value(photoUrl));
+        mockMvc.perform(head(photoUrl).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG));
+        mockMvc.perform(get(photoUrl).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG))
+                .andExpect(content().bytes(imageFile.getBytes()));
+
+        User admin = saveUser("tc-attachments-admin@test.local", "Attachment Admin", UserRole.ADMIN);
+        mockMvc.perform(get(photoUrl).session(login(admin.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(imageFile.getBytes()));
+        mockMvc.perform(get(photoUrl).session(login(otherCr.getEmail())))
+                .andExpect(status().isForbidden());
 
         // Non-image file is rejected
         MockMultipartFile badFile = new MockMultipartFile(

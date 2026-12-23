@@ -87,6 +87,10 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login")
                         .permitAll()
+                        .requestMatchers("/api/admin/classrooms", "/api/admin/classrooms/**",
+                                "/api/admin/sections", "/api/admin/assets", "/api/admin/assets/**",
+                                "/api/admin/users", "/api/admin/users/**")
+                        .hasAnyRole("ADMIN", "MAINTENANCE_COORDINATOR")
                         .requestMatchers("/api/admin/**")
                         .hasRole("ADMIN")
                         .requestMatchers("/api/cr/**")

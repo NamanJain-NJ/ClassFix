@@ -28,7 +28,7 @@ export function DataPagination({ page, pageSize, totalItems, onPageChange }: Dat
 
   return (
     <Pagination className="justify-start">
-      <PaginationContent>
+      <PaginationContent className="flex-wrap">
         <PaginationItem>
           <Button
             type="button"

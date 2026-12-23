@@ -19,5 +19,9 @@ export function parseSessionUser(payload: unknown): SessionUser | null {
     displayName: body.displayName,
     email: body.email,
     role: body.role,
+    ...(body.role === "MAINTENANCE_WORKER" && body.maintenanceCoordinator === true
+      ? { maintenanceCoordinator: true }
+      : {}),
+    ...(body.maintenanceDispatchActive === true ? { maintenanceDispatchActive: true } : {}),
   };
 }

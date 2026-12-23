@@ -43,6 +43,67 @@ public class User {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "profession", length = 100)
+    private String profession;
+
+    @Column(name = "employee_id", length = 64)
+    private String employeeId;
+
+    @Column(name = "contact_number", length = 40)
+    private String contactNumber;
+
+    @Column(name = "maintenance_unit", length = 120)
+    private String maintenanceUnit;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "worker_availability", length = 16)
+    private WorkerAvailability workerAvailability;
+
+    @Column(name = "maintenance_coordinator", nullable = false)
+    private boolean maintenanceCoordinator;
+
+    @Column(name = "whatsapp_number", length = 16)
+    private String whatsappNumber;
+
+    @Column(name = "whatsapp_opt_in", nullable = false)
+    private boolean whatsappOptIn;
+
+    @Column(name = "sms_number", length = 16)
+    private String smsNumber;
+
+    public String getSmsNumber() {
+        return smsNumber;
+    }
+
+    public void setSmsNumber(String smsNumber) {
+        this.smsNumber = smsNumber;
+    }
+
+    public String getWhatsappNumber() {
+        return whatsappNumber;
+    }
+
+    public boolean isWhatsappOptIn() {
+        return whatsappOptIn;
+    }
+
+    public void setWhatsappPreferences(String number, boolean optIn) {
+        whatsappNumber = number;
+        whatsappOptIn = optIn;
+    }
+
+    public boolean isMaintenanceCoordinator() {
+        return maintenanceCoordinator;
+    }
+
+    public boolean canDispatchMaintenance() {
+        return maintenanceCoordinator && role == UserRole.MAINTENANCE_WORKER && status == UserStatus.ACTIVE;
+    }
+
+    public void setMaintenanceCoordinator(boolean maintenanceCoordinator) {
+        this.maintenanceCoordinator = maintenanceCoordinator;
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
@@ -105,6 +166,46 @@ public class User {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public String getProfession() {
+        return profession;
+    }
+
+    public void setProfession(String profession) {
+        this.profession = profession;
+    }
+
+    public String getEmployeeId() {
+        return employeeId;
+    }
+
+    public void setEmployeeId(String employeeId) {
+        this.employeeId = employeeId;
+    }
+
+    public String getContactNumber() {
+        return contactNumber;
+    }
+
+    public void setContactNumber(String contactNumber) {
+        this.contactNumber = contactNumber;
+    }
+
+    public String getMaintenanceUnit() {
+        return maintenanceUnit;
+    }
+
+    public void setMaintenanceUnit(String maintenanceUnit) {
+        this.maintenanceUnit = maintenanceUnit;
+    }
+
+    public WorkerAvailability getWorkerAvailability() {
+        return workerAvailability;
+    }
+
+    public void setWorkerAvailability(WorkerAvailability workerAvailability) {
+        this.workerAvailability = workerAvailability;
     }
 
     @Override

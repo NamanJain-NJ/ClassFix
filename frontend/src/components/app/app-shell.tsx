@@ -4,17 +4,20 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut, Menu } from "lucide-react";
+import { LogOut, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { BrandMark } from "@/components/layout/brand-mark";
 import { AppNavList } from "@/components/app/app-nav-list";
 import { AppBreadcrumbs } from "@/components/app/app-breadcrumbs";
 import { UserMenu } from "@/components/app/user-menu";
 import { NotificationCenter } from "@/components/notifications/notification-center";
 import { apiFetch, ensureCsrfCookie } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { siteName } from "@/lib/site";
-import { ROLE_LABELS, type SessionUser } from "@/lib/auth/roles";
-import { breadcrumbsForPath, navigationForRole } from "@/lib/nav/app-nav";
+import { sessionRoleLabel, type SessionUser } from "@/lib/auth/roles";
+import { activeNavigationHref, breadcrumbsForPath, navigationForRole } from "@/lib/nav/app-nav";
 
 export type AppShellProps = {
   session: SessionUser;
@@ -24,8 +27,11 @@ export type AppShellProps = {
 export function AppShell({ session, children }: AppShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const items = navigationForRole(session.role);
-  const crumbs = breadcrumbsForPath(pathname);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const items = navigationForRole(session.role, session.maintenanceCoordinator);
+  const navigationRole = session.maintenanceCoordinator ? "ADMIN" : session.role;
+  const crumbs = breadcrumbsForPath(pathname, navigationRole, session.maintenanceCoordinator);
+  const activeHref = activeNavigationHref(pathname, navigationRole);
 
   async function handleSignOut() {
     try {
@@ -39,57 +45,82 @@ export function AppShell({ session, children }: AppShellProps) {
   }
 
   return (
-    <div className="flex min-h-full bg-background">
+    <div className="night-backdrop flex min-h-dvh bg-background">
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
-        <div className="border-b border-sidebar-border px-5 py-4">
-          <Link href="/app" className="flex items-center gap-2.5 font-heading text-base font-bold tracking-tight text-white hover:opacity-95 transition-opacity">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground font-black text-xs shadow-xs">
-              CF
-            </div>
-            <div>
-              <span className="block leading-tight text-sm font-bold text-white tracking-tight">{siteName}</span>
-              <span className="block text-[10px] font-semibold tracking-wider text-sidebar-foreground/70 uppercase">Campus Operations</span>
-            </div>
+      <aside
+        id="desktop-sidebar"
+        className={cn(
+          "night-sidebar sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground motion-safe:transition-[width] motion-safe:duration-300 motion-safe:ease-in-out lg:flex",
+          sidebarOpen ? "w-64" : "w-16",
+        )}
+      >
+        <div className={cn("pt-5 pb-4", sidebarOpen ? "px-4" : "px-2")}>
+          <Link
+            href="/app"
+            title={sidebarOpen ? undefined : siteName}
+            className={cn(
+              "flex items-center rounded-lg font-heading text-xl font-semibold tracking-tight text-foreground",
+              sidebarOpen ? "gap-2.5" : "justify-center",
+            )}
+          >
+            <BrandMark />
+            <span className={sidebarOpen ? "truncate" : "sr-only"}>{siteName}</span>
           </Link>
-          <div className="mt-3 flex items-center justify-between rounded-md bg-white/5 px-2.5 py-1 text-xs text-sidebar-foreground/90 border border-white/10">
-            <span className="font-medium truncate">{ROLE_LABELS[session.role]}</span>
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          </div>
+          {sidebarOpen && (
+            <p className="mt-5 truncate rounded-lg bg-muted px-3 py-2 text-sm font-medium">
+              {sessionRoleLabel(session)}
+            </p>
+          )}
         </div>
-        <nav aria-label="Application" className="flex-1 overflow-y-auto p-3">
-          <AppNavList items={items} />
+        <nav aria-label="Application" className={cn("flex-1 overflow-y-auto px-2 pb-3", sidebarOpen && "px-3")}>
+          <AppNavList items={items} activeHref={activeHref} collapsed={!sidebarOpen} />
         </nav>
-        <div className="border-t border-sidebar-border p-3">
+        <div className={cn("border-t border-sidebar-border p-2", sidebarOpen && "p-3")}>
           <Button
             type="button"
             variant="ghost"
-            size="sm"
-            className="w-full justify-start gap-2 text-xs text-sidebar-foreground/80 hover:text-destructive hover:bg-destructive/10"
+            size={sidebarOpen ? "sm" : "icon"}
+            className={cn(
+              "w-full text-sidebar-foreground hover:bg-destructive/10 hover:text-destructive",
+              sidebarOpen && "justify-start gap-2 text-xs",
+            )}
+            title={sidebarOpen ? undefined : "Sign out"}
             onClick={() => void handleSignOut()}
           >
-            <LogOut className="h-4 w-4" />
-            <span>Sign out / Switch</span>
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            <span className={sidebarOpen ? undefined : "sr-only"}>Sign out</span>
           </Button>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b border-border bg-card px-3 py-2.5 sm:px-6">
+        <header className="night-toolbar sticky top-0 z-30 flex min-h-16 items-center gap-1 border-b bg-card px-3 sm:gap-3 sm:px-6 lg:px-8">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="hidden shrink-0 lg:inline-flex"
+            aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+            aria-expanded={sidebarOpen}
+            aria-controls="desktop-sidebar"
+            onClick={() => setSidebarOpen((open) => !open)}
+          >
+            {sidebarOpen ? <PanelLeftClose aria-hidden="true" /> : <PanelLeftOpen aria-hidden="true" />}
+          </Button>
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger
-              render={<Button type="button" variant="outline" size="icon" className="md:hidden" aria-label="Open menu" />}
+              render={<Button type="button" variant="outline" size="icon" className="size-11 lg:hidden" aria-label="Open menu" />}
             >
               <Menu className="size-4" />
             </SheetTrigger>
-            <SheetContent side="left" className="w-72 p-0 md:hidden flex flex-col justify-between">
+            <SheetContent side="left" className="flex w-72 max-w-[90vw] flex-col justify-between overflow-y-auto overscroll-contain p-0 lg:hidden">
               <div>
                 <SheetHeader className="border-b border-border">
                   <SheetTitle>{siteName}</SheetTitle>
                 </SheetHeader>
                 <nav aria-label="Application" className="p-3">
-                  <AppNavList items={items} variant="mobile" onNavigate={() => setMobileOpen(false)} />
+                  <AppNavList items={items} activeHref={activeHref} variant="mobile" onNavigate={() => setMobileOpen(false)} />
                 </nav>
               </div>
               <div className="border-t border-border p-3">
@@ -101,18 +132,24 @@ export function AppShell({ session, children }: AppShellProps) {
                   onClick={() => void handleSignOut()}
                 >
                   <LogOut className="h-4 w-4" />
-                  <span>Sign out / Switch</span>
+                  <span>Sign out</span>
                 </Button>
               </div>
             </SheetContent>
           </Sheet>
           <div className="min-w-0 flex-1">
-            <AppBreadcrumbs items={crumbs} />
+            <p className="truncate px-1 text-sm font-semibold sm:hidden">{crumbs.at(-1)?.label}</p>
+            <div className="hidden sm:block">
+              <AppBreadcrumbs items={crumbs} />
+            </div>
           </div>
-          <NotificationCenter />
-          <UserMenu session={session} />
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <ThemeToggle />
+            <NotificationCenter />
+            <UserMenu session={session} />
+          </div>
         </header>
-        <main id="main-content" className="flex-1 overflow-y-auto px-3 py-6 sm:px-6">
+        <main id="main-content" className="mx-auto w-full max-w-[90rem] min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>
       </div>

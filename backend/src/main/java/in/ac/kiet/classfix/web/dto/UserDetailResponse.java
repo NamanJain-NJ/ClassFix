@@ -10,6 +10,12 @@ public record UserDetailResponse(
         String status,
         List<String> assignedClassroomCodes,
         long activeTicketCount,
-        String createdAt
+        String createdAt,
+        String profession,
+        String employeeId,
+        String contactNumber,
+        String maintenanceUnit,
+        String workerAvailability,
+        boolean maintenanceCoordinator
 ) {}
 

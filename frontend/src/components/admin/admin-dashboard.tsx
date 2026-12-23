@@ -13,11 +13,13 @@ import {
   ShieldCheck,
   Ticket,
   Users,
+  HardHat,
   Wrench,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/states";
+import { useLiveRefresh } from "@/lib/hooks/use-live-refresh";
 import { apiFetch } from "@/lib/api";
 import { isTicketStatus, type TicketStatus } from "@/lib/tickets/status";
 import type { AdminOverviewData, AuditLogRecord } from "@/lib/admin/types";
@@ -49,26 +51,35 @@ export function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  async function loadOverview() {
+  async function loadOverview(signal?: AbortSignal) {
     try {
-      setLoading(true);
-      setError(null);
-      const res = await apiFetch("/api/admin/overview");
+      if (!signal) {
+        setLoading(true);
+        setError(null);
+      }
+      const res = await apiFetch("/api/admin/overview", { signal });
       if (!res.ok) {
         throw new Error("Failed to load administration overview.");
       }
       const json = (await res.json()) as AdminOverviewData;
+      if (signal?.aborted) return;
       setData(json);
+      setError(null);
     } catch (err) {
+      if (signal?.aborted) return;
       setError(err instanceof Error ? err.message : "An unexpected error occurred.");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }
 
   useEffect(() => {
-    void loadOverview();
+    const controller = new AbortController();
+    void loadOverview(controller.signal);
+    return () => controller.abort();
   }, []);
+
+  useLiveRefresh(loadOverview, { paused: loading });
 
   if (loading && !data) {
     return <LoadingState label="Loading admin operations dashboard..." />;
@@ -124,17 +135,26 @@ export function AdminDashboard() {
     { key: "CLOSED", label: "Closed", tone: "neutral" },
   ];
 
+  const maxStatusCount = Math.max(1, ...keyStatuses.map(({ key }) => statusMap[key] ?? 0));
+  const barColor = {
+    info: "bg-primary",
+    warning: "bg-warning",
+    success: "bg-success",
+    destructive: "bg-destructive",
+    neutral: "bg-muted-foreground",
+  };
+
   return (
     <div className="space-y-8" data-testid="admin-dashboard">
       {/* Metric Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Campus Accounts</CardTitle>
             <Users className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{data.totalUsers}</div>
+            <div className="text-3xl font-semibold tracking-tight tabular-nums">{data.totalUsers}</div>
             <p className="text-xs text-muted-foreground mt-1">
               <span className="text-emerald-600 font-medium dark:text-emerald-400">{data.activeUsers} active</span>
               {data.disabledUsers > 0 && <span> · {data.disabledUsers} disabled</span>}
@@ -148,7 +168,7 @@ export function AdminDashboard() {
             <Building2 className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{data.totalClassrooms}</div>
+            <div className="text-3xl font-semibold tracking-tight tabular-nums">{data.totalClassrooms}</div>
             <p className="text-xs text-muted-foreground mt-1">Configured learning spaces</p>
           </CardContent>
         </Card>
@@ -159,7 +179,7 @@ export function AdminDashboard() {
             <Package className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{totalAssetsCount}</div>
+            <div className="text-3xl font-semibold tracking-tight tabular-nums">{totalAssetsCount}</div>
             <p className="text-xs text-muted-foreground mt-1">
               <span className="text-emerald-600 font-medium dark:text-emerald-400">{totalActiveAssets} active</span>
               {totalRetiredAssets > 0 && <span> · {totalRetiredAssets} retired</span>}
@@ -173,7 +193,7 @@ export function AdminDashboard() {
             <Wrench className="h-4 w-4 text-amber-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">{activeTicketsCount}</div>
+            <div className="text-3xl font-semibold tracking-tight tabular-nums text-amber-600 dark:text-amber-400">{activeTicketsCount}</div>
             <p className="text-xs text-muted-foreground mt-1">Requiring review, worker, or parts</p>
           </CardContent>
         </Card>
@@ -182,41 +202,44 @@ export function AdminDashboard() {
       {/* Ticket Lifecycle Overview */}
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <CardTitle className="text-base font-semibold">Ticket Lifecycle Distribution</CardTitle>
               <CardDescription>Live breakdown across all maintenance workflow stages</CardDescription>
             </div>
             <Link
-              href="/app/tickets"
+              href="/app/oversight"
               className="text-xs font-medium text-primary hover:underline flex items-center gap-1"
             >
-              View ticket queue <ArrowRight className="h-3 w-3" />
+              Monitor campus tickets <ArrowRight className="h-3 w-3" />
             </Link>
           </div>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9">
-            {keyStatuses.map((s) => {
-              const count = statusMap[s.key] ?? 0;
+          <ul className="grid gap-x-8 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
+            {keyStatuses.map(({ key, label, tone }) => {
+              const count = statusMap[key] ?? 0;
               return (
-                <div
-                  key={s.key}
-                  className="rounded-lg border border-border bg-card p-3 text-center transition-colors hover:border-primary/50"
-                >
-                  <p className="text-xs font-medium text-muted-foreground truncate" title={s.label}>
-                    {s.label}
-                  </p>
-                  <p className="mt-1 text-xl font-bold tracking-tight">{count}</p>
-                </div>
+                <li key={key} className="space-y-1.5">
+                  <div className="flex items-baseline justify-between gap-2 text-sm">
+                    <span className="text-muted-foreground">{label}</span>
+                    <span className="font-semibold tabular-nums">{count}</span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                    <div
+                      className={`h-full rounded-full ${barColor[tone]}`}
+                      style={{ width: `${(count / maxStatusCount) * 100}%` }}
+                    />
+                  </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </CardContent>
       </Card>
 
       {/* Quick Navigation Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Link
           href="/app/users"
           className="group flex flex-col justify-between rounded-xl border border-border bg-card p-4 transition-all hover:border-primary/50 hover:shadow-sm"
@@ -226,10 +249,26 @@ export function AdminDashboard() {
               <Users className="h-5 w-5" />
             </div>
             <h3 className="font-semibold text-sm group-hover:text-primary transition-colors">User Management</h3>
-            <p className="text-xs text-muted-foreground">Manage campus accounts, CR classroom roles, and staff credentials.</p>
+            <p className="text-xs text-muted-foreground">Manage administrator and Class Representative accounts.</p>
           </div>
           <div className="mt-4 flex items-center text-xs font-medium text-primary">
             Open accounts <ArrowRight className="ml-1 h-3 w-3 group-hover:translate-x-0.5 transition-transform" />
+          </div>
+        </Link>
+
+        <Link
+          href="/app/workers"
+          className="group flex flex-col justify-between rounded-xl border border-border bg-card p-4 transition-all hover:border-primary/50 hover:shadow-sm"
+        >
+          <div className="space-y-2">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+              <HardHat className="h-5 w-5" />
+            </div>
+            <h3 className="font-semibold text-sm">Workers</h3>
+            <p className="text-xs text-muted-foreground">Manage technician profiles and designate maintenance coordinators.</p>
+          </div>
+          <div className="mt-4 flex items-center text-xs font-medium text-primary">
+            Open workers <ArrowRight className="ml-1 h-3 w-3" />
           </div>
         </Link>
 
@@ -291,7 +330,7 @@ export function AdminDashboard() {
               <CardTitle className="text-base font-semibold">Recent Ticket Reports</CardTitle>
               <CardDescription>Latest classroom maintenance submissions</CardDescription>
             </div>
-            <Link href="/app/tickets" className="text-xs font-medium text-primary hover:underline">
+            <Link href="/app/oversight" className="text-xs font-medium text-primary hover:underline">
               View all
             </Link>
           </CardHeader>

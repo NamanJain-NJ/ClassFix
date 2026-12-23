@@ -8,9 +8,13 @@ public interface TicketAssignmentRepository extends JpaRepository<TicketAssignme
 
     Optional<TicketAssignment> findByTicket_IdAndEndedAtIsNull(Long ticketId);
 
+    Optional<TicketAssignment> findFirstByTicket_IdOrderByAssignedAtDescIdDesc(Long ticketId);
+
     boolean existsByTicket_IdAndWorker_IdAndEndedAtIsNull(Long ticketId, Long workerId);
 
     boolean existsByTicket_IdAndWorker_Id(Long ticketId, Long workerId);
+
+    boolean existsByTicket_IdAndAssignedBy_Id(Long ticketId, Long coordinatorId);
 
     java.util.List<TicketAssignment> findByTicket_IdOrderByAssignedAtDesc(Long ticketId);
 }

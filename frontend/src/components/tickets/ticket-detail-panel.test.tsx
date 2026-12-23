@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { TicketDetailPanel } from "@/components/tickets/ticket-detail-panel";
 
@@ -32,6 +32,12 @@ const mockTicket = {
   assetType: "Air Conditioner",
   assignedWorkerId: "3",
   assignedWorkerName: "Ramesh Sharma",
+  assignedWorker: {
+    id: "3",
+    name: "Ramesh Sharma",
+    profession: "AC / HVAC Technician",
+    assignedAt: "2026-09-22T10:30:00Z",
+  },
   createdAt: "2026-09-22T10:00:00Z",
   updatedAt: "2026-09-22T11:00:00Z",
   events: [
@@ -114,7 +120,9 @@ describe("TicketDetailPanel", () => {
     expect(screen.getByText(/AC unit is not cooling/i)).toBeInTheDocument();
 
     // Assignee
-    expect(screen.getByText(/Assigned to: Ramesh Sharma/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Assigned Maintenance Worker" })).toBeInTheDocument();
+    expect(screen.getByText("AC / HVAC Technician")).toBeInTheDocument();
+    expect(screen.getByText("Assigned on")).toBeInTheDocument();
 
     // Available actions
     expect(screen.getByText(/Available Workflow Actions/i)).toBeInTheDocument();
@@ -126,6 +134,28 @@ describe("TicketDetailPanel", () => {
     expect(screen.getByText(/Status History & Audit Trail/i)).toBeInTheDocument();
     expect(screen.getByText(/Commenced refrigerant check/i)).toBeInTheDocument();
     expect(screen.getByText(/Class Representative/i)).toBeInTheDocument();
+  });
+
+  it("accepts a notified assignment from ticket details", async () => {
+    const acceptance = {
+      targetStatus: "IN_PROGRESS", label: "Start Work", requiresNote: false, notePrompt: null, tone: "primary",
+    };
+    vi.mocked(apiFetch).mockImplementation(async (path) => {
+      if (path === "/api/tickets/501") return Response.json({ ...mockTicket, status: "ASSIGNED" });
+      if (path === "/api/tickets/501/allowed-transitions") return Response.json([acceptance]);
+      if (path === "/api/tickets/501/transitions") return Response.json(mockTicket);
+      return new Response(null, { status: 404 });
+    });
+
+    render(<TicketDetailPanel ticketId="501" isWorker />);
+    fireEvent.click(await screen.findByRole("button", { name: "Accept & start work" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Accept & start work" }));
+    await waitFor(() => expect(screen.queryByText("Awaiting worker acceptance")).not.toBeInTheDocument());
+    expect(apiFetch).toHaveBeenCalledWith("/api/tickets/501/transitions", {
+      method: "POST",
+      body: JSON.stringify({ targetStatus: "IN_PROGRESS" }),
+    });
   });
 
   it("opens modal and submits transition with mandatory note", async () => {

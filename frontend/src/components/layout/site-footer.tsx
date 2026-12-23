@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandMark } from "@/components/layout/brand-mark";
 import { Container } from "@/components/layout/container";
 import { footerLinks, siteName, siteTagline } from "@/lib/site";
 
@@ -19,19 +20,10 @@ export function SiteFooter() {
         {/* Col 1: Identity & Operations Badge */}
         <div className="space-y-4">
           <div className="flex items-center gap-2.5 font-bold text-foreground tracking-tight">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground text-xs font-black shadow-xs">
-              CF
-            </div>
+            <BrandMark />
             <span className="text-lg font-bold">{siteName}</span>
           </div>
           <p className="text-sm leading-relaxed text-muted-foreground">{siteTagline}</p>
-          <div className="flex items-center gap-2 rounded-lg border border-border/80 bg-background/80 p-3 text-xs text-muted-foreground shadow-2xs">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-            <div>
-              <span className="font-semibold text-foreground block">Campus Operations Live</span>
-              <span>Classroom Facility Network</span>
-            </div>
-          </div>
         </div>
 
         {/* Col 2: Platform Architecture */}
@@ -84,7 +76,7 @@ export function SiteFooter() {
             ))}
           </ul>
           <p className="mt-4 text-xs leading-relaxed text-muted-foreground/80 border-t border-border/70 pt-3">
-            Account and support channels are published by the campus administrator.
+            Ask your campus administrator about account access and support.
           </p>
         </div>
       </Container>
@@ -93,7 +85,6 @@ export function SiteFooter() {
       <div className="border-t border-border/80 bg-background/50">
         <Container className="flex flex-col gap-2.5 py-5 text-xs font-medium text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} {siteName} · Classroom Operations Software</p>
-          <p className="text-muted-foreground/80">Authorized campus deployment · Not an official university website</p>
         </Container>
       </div>
     </footer>

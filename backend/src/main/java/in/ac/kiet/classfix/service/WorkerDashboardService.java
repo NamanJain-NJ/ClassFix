@@ -5,9 +5,17 @@ import in.ac.kiet.classfix.audit.AuditService;
 import in.ac.kiet.classfix.domain.Ticket;
 import in.ac.kiet.classfix.domain.TicketAssignment;
 import in.ac.kiet.classfix.domain.TicketChannel;
+import in.ac.kiet.classfix.web.dto.WorkerProfileResponse;
+import in.ac.kiet.classfix.web.dto.UpdatePhoneAlertPreferencesRequest;
 import in.ac.kiet.classfix.domain.TicketEvent;
 import in.ac.kiet.classfix.domain.TicketStatus;
 import in.ac.kiet.classfix.domain.User;
+import in.ac.kiet.classfix.domain.UserRole;
+import in.ac.kiet.classfix.domain.UserStatus;
+import in.ac.kiet.classfix.domain.WorkerAvailability;
+import in.ac.kiet.classfix.web.dto.ClassroomAssetResponse;
+import in.ac.kiet.classfix.web.dto.DispatchWorkerResponse;
+import in.ac.kiet.classfix.repository.AssetRepository;
 import in.ac.kiet.classfix.repository.TicketAssignmentRepository;
 import in.ac.kiet.classfix.repository.TicketEventRepository;
 import in.ac.kiet.classfix.repository.TicketRepository;
@@ -18,6 +26,7 @@ import in.ac.kiet.classfix.web.dto.WorkerDashboardResponse;
 import in.ac.kiet.classfix.web.dto.WorkerSummaryCounts;
 import java.time.Instant;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -29,35 +38,93 @@ import org.springframework.web.server.ResponseStatusException;
 public class WorkerDashboardService {
 
     private final TicketRepository ticketRepository;
+    private final AssetRepository assetRepository;
     private final TicketAssignmentRepository ticketAssignmentRepository;
     private final TicketEventRepository ticketEventRepository;
     private final UserRepository userRepository;
     private final TicketLifecycleService ticketLifecycleService;
     private final AuditService auditService;
+    private final boolean whatsappDeliveryEnabled;
+    private final boolean smsDeliveryEnabled;
 
     public WorkerDashboardService(
             TicketRepository ticketRepository,
+            AssetRepository assetRepository,
             TicketAssignmentRepository ticketAssignmentRepository,
             TicketEventRepository ticketEventRepository,
             UserRepository userRepository,
             TicketLifecycleService ticketLifecycleService,
-            AuditService auditService) {
+            AuditService auditService,
+            @Value("${classfix.notifications.whatsapp.enabled:false}") boolean whatsappDeliveryEnabled,
+            @Value("${classfix.notifications.sms.enabled:false}") boolean smsDeliveryEnabled) {
         this.ticketRepository = ticketRepository;
+        this.assetRepository = assetRepository;
         this.ticketAssignmentRepository = ticketAssignmentRepository;
         this.ticketEventRepository = ticketEventRepository;
         this.userRepository = userRepository;
         this.ticketLifecycleService = ticketLifecycleService;
         this.auditService = auditService;
+        this.whatsappDeliveryEnabled = whatsappDeliveryEnabled;
+        this.smsDeliveryEnabled = smsDeliveryEnabled;
+    }
+
+    @Transactional(readOnly = true)
+    public WorkerProfileResponse getProfile(ClassFixUserPrincipal principal) {
+        return toProfile(requireTechnician(principal));
+    }
+
+    @Transactional
+    public WorkerProfileResponse updateWhatsappPreferences(
+            ClassFixUserPrincipal principal, UpdatePhoneAlertPreferencesRequest request) {
+        User worker = requireTechnician(principal);
+        String number = request.number() == null ? null : request.number().trim();
+        if (Boolean.TRUE.equals(request.optIn()) && (number == null || !number.matches("\\+[1-9][0-9]{7,14}"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_whatsapp_number");
+        }
+        worker.setWhatsappPreferences(Boolean.TRUE.equals(request.optIn()) ? number : null,
+                Boolean.TRUE.equals(request.optIn()));
+        return toProfile(worker);
+    }
+
+    @Transactional
+    public WorkerProfileResponse updateSmsPreferences(
+            ClassFixUserPrincipal principal, UpdatePhoneAlertPreferencesRequest request) {
+        User worker = requireTechnician(principal);
+        String number = request.number() == null ? null : request.number().trim();
+        if (Boolean.TRUE.equals(request.optIn()) && (number == null || !number.matches("\\+[1-9][0-9]{7,14}"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_sms_number");
+        }
+        worker.setSmsNumber(Boolean.TRUE.equals(request.optIn()) ? number : null);
+        return toProfile(worker);
+    }
+
+    private User requireTechnician(ClassFixUserPrincipal principal) {
+        User worker = userRepository.findById(principal.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "unauthorized"));
+        if (worker.isMaintenanceCoordinator()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
+        }
+        return worker;
+    }
+
+    private WorkerProfileResponse toProfile(User worker) {
+        return new WorkerProfileResponse(worker.getDisplayName(), worker.getEmail(), worker.getProfession(),
+                worker.getEmployeeId(), worker.getMaintenanceUnit(), worker.getContactNumber(),
+                worker.getWorkerAvailability() == null ? WorkerAvailability.AVAILABLE.name()
+                        : worker.getWorkerAvailability().name(),
+                worker.getWhatsappNumber(), worker.isWhatsappOptIn(), whatsappDeliveryEnabled, worker.getSmsNumber(), smsDeliveryEnabled);
     }
 
     @Transactional(readOnly = true)
     public WorkerDashboardResponse getDashboard(ClassFixUserPrincipal principal) {
         Long workerId = principal.getId();
+        User worker = userRepository.findById(workerId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "unauthorized"));
 
         List<Ticket> activeTickets = ticketRepository.findActiveByWorkerId(workerId);
         List<Ticket> onHoldTickets = ticketRepository.findOnHoldByWorkerId(workerId);
         List<Ticket> quickFixTickets = ticketRepository.findQuickFixForWorker(workerId);
-        List<Ticket> claimableTickets = ticketRepository.findClaimableTickets();
+        List<Ticket> claimableTickets = claimableTickets();
         List<Ticket> historyTickets = ticketRepository.findHistoryByWorkerId(workerId);
 
         long assignedCount = activeTickets.stream()
@@ -117,7 +184,9 @@ public class WorkerDashboardService {
                 quickFixResponses,
                 onHoldResponses,
                 historyResponses,
-                claimableResponses);
+                claimableResponses,
+                worker.getProfession(),
+                worker.canDispatchMaintenance());
     }
 
     @Transactional(readOnly = true)
@@ -127,12 +196,56 @@ public class WorkerDashboardService {
             case "active" -> ticketRepository.findActiveByWorkerId(workerId);
             case "quickfix" -> ticketRepository.findQuickFixForWorker(workerId);
             case "on_hold", "on-hold" -> ticketRepository.findOnHoldByWorkerId(workerId);
-            case "available", "claimable" -> ticketRepository.findClaimableTickets();
+            case "available", "claimable" -> claimableTickets();
             case "history" -> ticketRepository.findHistoryByWorkerId(workerId);
             case "all" -> ticketRepository.findAllActiveAssignedByWorkerId(workerId);
             default -> ticketRepository.findActiveByWorkerId(workerId);
         };
         return tickets.stream().map(ticketLifecycleService::toResponse).toList();
+    }
+
+    private List<Ticket> claimableTickets() {
+        if (ticketLifecycleService.hasActiveCoordinators()) {
+            return List.of();
+        }
+        return ticketRepository.findClaimableTickets();
+    }
+
+    @Transactional(readOnly = true)
+    public List<TicketResponse> dispatchQueue(ClassFixUserPrincipal principal) {
+        requireCoordinator(principal);
+        return ticketRepository.findForDispatch(TicketLifecycleService.DISPATCH_INCOMING).stream()
+                .map(ticketLifecycleService::toResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<DispatchWorkerResponse> dispatchCandidates(ClassFixUserPrincipal principal) {
+        requireCoordinator(principal);
+        return workerDirectory().stream()
+                .filter(worker -> !WorkerAvailability.UNAVAILABLE.name().equals(worker.workerAvailability()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<DispatchWorkerResponse> workerDirectory() {
+        return userRepository.findByRoleAndStatus(UserRole.MAINTENANCE_WORKER, UserStatus.ACTIVE).stream()
+                .filter(worker -> !worker.isMaintenanceCoordinator())
+                .map(worker -> new DispatchWorkerResponse(worker.getId().toString(), worker.getDisplayName(),
+                        worker.getProfession(), worker.getWorkerAvailability() == null
+                        ? WorkerAvailability.AVAILABLE.name() : worker.getWorkerAvailability().name()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ClassroomAssetResponse> listAssets() {
+        return assetRepository.findAllWithClassroom().stream().map(ClassroomAssetResponse::fromAsset).toList();
+    }
+
+    private void requireCoordinator(ClassFixUserPrincipal principal) {
+        if (!userRepository.findById(principal.getId()).map(User::canDispatchMaintenance).orElse(false)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
+        }
     }
 
     @Transactional
@@ -141,8 +254,12 @@ public class WorkerDashboardService {
                 .findById(principal.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "unauthorized"));
 
+        if (worker.isMaintenanceCoordinator()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
+        }
+
         Ticket ticket = ticketRepository
-                .findById(ticketId)
+                .findForUpdate(ticketId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ticket_not_found"));
 
         if (ticketAssignmentRepository.findByTicket_IdAndEndedAtIsNull(ticket.getId()).isPresent()) {
@@ -151,7 +268,7 @@ public class WorkerDashboardService {
 
         boolean isClaimable = (ticket.getStatus() == TicketStatus.APPROVED)
                 || (ticket.getStatus() == TicketStatus.SUBMITTED && ticket.getChannel() == TicketChannel.QUICKFIX);
-        if (!isClaimable) {
+        if (!isClaimable || ticketLifecycleService.hasActiveCoordinators()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ticket_not_claimable");
         }
 

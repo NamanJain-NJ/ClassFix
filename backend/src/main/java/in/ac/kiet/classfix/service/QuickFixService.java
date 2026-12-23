@@ -15,6 +15,7 @@ import in.ac.kiet.classfix.domain.TicketStatus;
 import in.ac.kiet.classfix.domain.User;
 import in.ac.kiet.classfix.domain.UserRole;
 import in.ac.kiet.classfix.domain.UserStatus;
+import in.ac.kiet.classfix.domain.WorkerAvailability;
 import in.ac.kiet.classfix.repository.QuickFixCategoryRepository;
 import in.ac.kiet.classfix.repository.QuickFixEventRepository;
 import in.ac.kiet.classfix.repository.QuickFixRequestRepository;
@@ -104,7 +105,7 @@ public class QuickFixService {
             if (!isReporter) {
                 classroomAuthorizationService.requireActiveAssignedCr(principal.getId(), ticket.getClassroom());
             }
-        } else if (principal.getRole() != UserRole.ADMIN) {
+        } else {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
         }
 
@@ -122,7 +123,7 @@ public class QuickFixService {
         boolean eligibleCategory = quickFixCategoryRepository.findByCodeAndActiveTrue(catCode.toUpperCase())
                 .or(() -> quickFixCategoryRepository.findByCodeAndActiveTrue(catCode))
                 .isPresent();
-        if (!eligibleCategory && principal.getRole() != UserRole.ADMIN) {
+        if (!eligibleCategory) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "category_not_eligible_for_quickfix");
         }
 
@@ -163,23 +164,43 @@ public class QuickFixService {
     @Transactional
     public QuickFixRequestResponse reviewRequest(
             ClassFixUserPrincipal principal, Long requestId, ReviewQuickFixRequest requestDto, String ipAddress) {
-        if (principal.getRole() != UserRole.MAINTENANCE_WORKER && principal.getRole() != UserRole.ADMIN) {
+        if (principal.getRole() != UserRole.MAINTENANCE_WORKER) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
         }
 
         User reviewer = requireUser(principal.getId());
-        QuickFixRequest request = quickFixRequestRepository.findById(requestId)
+        if (reviewer.getStatus() != UserStatus.ACTIVE
+                || (requestDto.workerId() != null && !requestDto.workerId().isBlank()
+                && !reviewer.canDispatchMaintenance())
+                || (!reviewer.canDispatchMaintenance()
+                && userRepository.existsByRoleAndStatusAndMaintenanceCoordinatorTrue(
+                        UserRole.MAINTENANCE_WORKER, UserStatus.ACTIVE))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
+        }
+        QuickFixRequest request = quickFixRequestRepository.findForUpdate(requestId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "quickfix_request_not_found"));
 
-        if (request.getStatus() != QuickFixStatus.REQUESTED && request.getStatus() != QuickFixStatus.ACCEPTED) {
+        if (request.getAssignedWorker() != null
+                && !request.getAssignedWorker().getId().equals(reviewer.getId())
+                && !reviewer.canDispatchMaintenance()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
+        }
+        String action = requestDto.action() == null ? "" : requestDto.action().trim().toUpperCase();
+        boolean reassignInProgress = reviewer.canDispatchMaintenance() && "ACCEPT".equals(action)
+                && request.getStatus() == QuickFixStatus.IN_PROGRESS;
+        if (request.getStatus() != QuickFixStatus.REQUESTED && request.getStatus() != QuickFixStatus.ACCEPTED
+                && !reassignInProgress) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "invalid_quickfix_status");
         }
 
-        String action = requestDto.action() == null ? "" : requestDto.action().trim().toUpperCase();
         Ticket ticket = request.getTicket();
         QuickFixStatus fromStatus = request.getStatus();
+        TicketStatus fromTicketStatus = ticket.getStatus();
 
         if ("ACCEPT".equals(action)) {
+            if (reviewer.isMaintenanceCoordinator() && (requestDto.workerId() == null || requestDto.workerId().isBlank())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "worker_required");
+            }
             request.setStatus(QuickFixStatus.ACCEPTED);
             request.setReviewedBy(reviewer);
             request.setReviewedAt(Instant.now());
@@ -190,7 +211,8 @@ public class QuickFixService {
                 Long workerId = parseId(requestDto.workerId());
                 User worker = userRepository.findById(workerId)
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_worker"));
-                if (worker.getRole() != UserRole.MAINTENANCE_WORKER || worker.getStatus() != UserStatus.ACTIVE) {
+                if (worker.getRole() != UserRole.MAINTENANCE_WORKER || worker.getStatus() != UserStatus.ACTIVE
+                        || worker.isMaintenanceCoordinator() || worker.getWorkerAvailability() == WorkerAvailability.UNAVAILABLE) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_worker");
                 }
 
@@ -211,8 +233,8 @@ public class QuickFixService {
                 request.setAssignedWorker(worker);
                 request.setAssignedAt(Instant.now());
                 ticket.setStatus(TicketStatus.ASSIGNED);
-            } else if (principal.getRole() == UserRole.MAINTENANCE_WORKER) {
-                // If reviewed and accepted by a maintenance worker without explicit workerId, worker claims it
+            } else {
+                // A technician may accept the work directly.
                 ticketAssignmentRepository.findByTicket_IdAndEndedAtIsNull(ticket.getId())
                         .ifPresent(existing -> {
                             existing.setEndedAt(Instant.now());
@@ -229,9 +251,6 @@ public class QuickFixService {
                 request.setAssignedWorker(reviewer);
                 request.setAssignedAt(Instant.now());
                 ticket.setStatus(TicketStatus.ASSIGNED);
-            } else {
-                // Unassigned acceptance makes it claimable
-                ticket.setStatus(TicketStatus.APPROVED);
             }
 
             ticketRepository.save(ticket);
@@ -242,13 +261,15 @@ public class QuickFixService {
 
             TicketEvent ticketEvent = new TicketEvent();
             ticketEvent.setTicket(ticket);
-            ticketEvent.setFromStatus(TicketStatus.SUBMITTED);
+            ticketEvent.setFromStatus(fromTicketStatus);
             ticketEvent.setToStatus(ticket.getStatus());
             ticketEvent.setActor(reviewer);
             ticketEvent.setNote("QuickFix accepted for rapid resolution");
             ticketEventRepository.save(ticketEvent);
 
             notificationService.notifyQuickFixAccepted(ticket, reviewer, request.getAssignedWorker());
+            notificationService.notifyCoordinatorProgress(ticket, reviewer, "QuickFix accepted and assigned",
+                    "Assigned to " + request.getAssignedWorker().getDisplayName() + ".");
             auditService.record(reviewer.getId(), AuditActions.QUICKFIX_ACCEPTED, "ticket", String.valueOf(ticket.getId()), ipAddress);
 
         } else if ("DECLINE".equals(action)) {
@@ -279,6 +300,7 @@ public class QuickFixService {
             ticketEventRepository.save(ticketEvent);
 
             notificationService.notifyQuickFixDeclined(ticket, reason, reviewer);
+            notificationService.notifyCoordinatorProgress(ticket, reviewer, "QuickFix returned to standard maintenance", reason);
             auditService.record(reviewer.getId(), AuditActions.QUICKFIX_DECLINED, "ticket", String.valueOf(ticket.getId()), ipAddress);
 
         } else if ("ESCALATE".equals(action)) {
@@ -319,12 +341,15 @@ public class QuickFixService {
 
     @Transactional
     public QuickFixRequestResponse startWork(ClassFixUserPrincipal principal, Long requestId, String ipAddress) {
-        if (principal.getRole() != UserRole.MAINTENANCE_WORKER && principal.getRole() != UserRole.ADMIN) {
+        if (principal.getRole() != UserRole.MAINTENANCE_WORKER) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
         }
 
         User actor = requireUser(principal.getId());
-        QuickFixRequest request = quickFixRequestRepository.findById(requestId)
+        if (actor.getStatus() != UserStatus.ACTIVE || actor.isMaintenanceCoordinator()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
+        }
+        QuickFixRequest request = quickFixRequestRepository.findForUpdate(requestId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "quickfix_request_not_found"));
 
         if (request.getStatus() != QuickFixStatus.ACCEPTED && request.getStatus() != QuickFixStatus.REQUESTED) {
@@ -333,6 +358,10 @@ public class QuickFixService {
 
         // If unassigned, actor claims the work
         if (request.getAssignedWorker() == null) {
+            if (userRepository.existsByRoleAndStatusAndMaintenanceCoordinatorTrue(
+                    UserRole.MAINTENANCE_WORKER, UserStatus.ACTIVE)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "maintenance_dispatch_required");
+            }
             request.setAssignedWorker(actor);
             request.setAssignedAt(Instant.now());
 
@@ -342,7 +371,7 @@ public class QuickFixService {
             assignment.setAssignedBy(actor);
             assignment.setAssignedAt(Instant.now());
             ticketAssignmentRepository.save(assignment);
-        } else if (!request.getAssignedWorker().getId().equals(actor.getId()) && principal.getRole() != UserRole.ADMIN) {
+        } else if (!request.getAssignedWorker().getId().equals(actor.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "not_assigned_technician");
         }
 
@@ -355,6 +384,7 @@ public class QuickFixService {
         ticketRepository.save(ticket);
 
         recordQuickFixEvent(request, from, QuickFixStatus.IN_PROGRESS, actor, "Technician started repair work");
+        notificationService.notifyCoordinatorProgress(ticket, actor, "QuickFix repair started", null);
 
         TicketEvent ticketEvent = new TicketEvent();
         ticketEvent.setTicket(ticket);
@@ -370,7 +400,7 @@ public class QuickFixService {
     @Transactional
     public QuickFixRequestResponse resolveRequest(
             ClassFixUserPrincipal principal, Long requestId, ResolveQuickFixRequest resolveDto, String ipAddress) {
-        if (principal.getRole() != UserRole.MAINTENANCE_WORKER && principal.getRole() != UserRole.ADMIN) {
+        if (principal.getRole() != UserRole.MAINTENANCE_WORKER) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
         }
 
@@ -379,7 +409,10 @@ public class QuickFixService {
         }
 
         User actor = requireUser(principal.getId());
-        QuickFixRequest request = quickFixRequestRepository.findById(requestId)
+        if (actor.getStatus() != UserStatus.ACTIVE || actor.isMaintenanceCoordinator()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
+        }
+        QuickFixRequest request = quickFixRequestRepository.findForUpdate(requestId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "quickfix_request_not_found"));
 
         if (request.getStatus() != QuickFixStatus.IN_PROGRESS && request.getStatus() != QuickFixStatus.ACCEPTED) {
@@ -388,7 +421,7 @@ public class QuickFixService {
 
         if (request.getAssignedWorker() != null
                 && !request.getAssignedWorker().getId().equals(actor.getId())
-                && principal.getRole() != UserRole.ADMIN) {
+               ) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "not_assigned_technician");
         }
 
@@ -414,6 +447,7 @@ public class QuickFixService {
         ticketEventRepository.save(ticketEvent);
 
         notificationService.notifyTicketResolved(ticket, actor, note);
+        notificationService.notifyCoordinatorProgress(ticket, actor, "QuickFix repaired and awaiting CR verification", note);
         auditService.record(actor.getId(), AuditActions.QUICKFIX_RESOLVED, "ticket", String.valueOf(ticket.getId()), ipAddress);
 
         return toResponse(request);
@@ -423,14 +457,16 @@ public class QuickFixService {
     public QuickFixRequestResponse verifyRequest(
             ClassFixUserPrincipal principal, Long requestId, VerifyQuickFixRequest verifyDto, String ipAddress) {
         User actor = requireUser(principal.getId());
-        QuickFixRequest request = quickFixRequestRepository.findById(requestId)
+        if (actor.getStatus() != UserStatus.ACTIVE) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
+        }
+        QuickFixRequest request = quickFixRequestRepository.findForUpdate(requestId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "quickfix_request_not_found"));
 
         Ticket ticket = request.getTicket();
 
-        // Must be the reporter or an Admin
-        boolean isReporter = ticket.getReporter().getId().equals(actor.getId());
-        if (!isReporter && principal.getRole() != UserRole.ADMIN) {
+        // The reporting class representative confirms the final outcome.
+        if (principal.getRole() != UserRole.CR || !ticket.getReporter().getId().equals(actor.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "forbidden");
         }
 
@@ -457,6 +493,7 @@ public class QuickFixService {
             ticketEvent.setNote("Resolution verified and confirmed by CR");
             ticketEventRepository.save(ticketEvent);
 
+            notificationService.notifyRepairVerified(ticket, actor, request.getAssignedWorker());
             auditService.record(actor.getId(), AuditActions.QUICKFIX_VERIFIED, "ticket", String.valueOf(ticket.getId()), ipAddress);
 
         } else {
@@ -484,9 +521,7 @@ public class QuickFixService {
             ticketEvent.setNote("CR rejected resolution: " + note);
             ticketEventRepository.save(ticketEvent);
 
-            if (request.getAssignedWorker() != null) {
-                notificationService.notifyTicketReopened(ticket, actor, note, request.getAssignedWorker());
-            }
+            notificationService.notifyTicketReopened(ticket, actor, note, request.getAssignedWorker());
             auditService.record(actor.getId(), AuditActions.QUICKFIX_ESCALATED, "ticket", String.valueOf(ticket.getId()), ipAddress);
         }
 

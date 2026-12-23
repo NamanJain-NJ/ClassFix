@@ -9,8 +9,11 @@ import in.ac.kiet.classfix.web.dto.AssignSectionRequest;
 import in.ac.kiet.classfix.web.dto.ClassroomDetailResponse;
 import in.ac.kiet.classfix.web.dto.ClassroomQrResponse;
 import in.ac.kiet.classfix.web.dto.CreateAssetRequest;
+import in.ac.kiet.classfix.web.dto.CrAssignmentResponse;
 import in.ac.kiet.classfix.web.dto.CreateClassroomRequest;
 import in.ac.kiet.classfix.web.dto.SectionSummaryResponse;
+import in.ac.kiet.classfix.web.dto.ProgramSummaryResponse;
+import in.ac.kiet.classfix.web.dto.DepartmentSummaryResponse;
 import in.ac.kiet.classfix.web.dto.UpdateAssetRequest;
 import in.ac.kiet.classfix.web.dto.UpdateClassroomRequest;
 import jakarta.servlet.http.HttpServletRequest;
@@ -43,18 +46,33 @@ public class AdminClassroomController {
         return adminClassroomService.list();
     }
 
+    @GetMapping("/classrooms/assignable-crs")
+    public List<CrAssignmentResponse> assignableCrs() {
+        return adminClassroomService.listAssignableCrs();
+    }
+
     @GetMapping("/classrooms/{id}")
     public ClassroomDetailResponse get(@PathVariable Long id) {
         return adminClassroomService.get(id);
     }
 
-    @PostMapping("/classrooms")
+    @GetMapping("/classrooms/programs")
+    public List<ProgramSummaryResponse> programs() {
+        return adminClassroomService.listPrograms();
+    }
+
+    @GetMapping("/classrooms/departments")
+    public List<DepartmentSummaryResponse> departments() {
+        return adminClassroomService.listDepartments();
+    }
+
+    @PostMapping({"/classrooms", "/classrooms/setup"})
     @ResponseStatus(HttpStatus.CREATED)
     public ClassroomDetailResponse create(
             @Valid @RequestBody CreateClassroomRequest request,
             @AuthenticationPrincipal ClassFixUserPrincipal principal,
             HttpServletRequest httpRequest) {
-        return adminClassroomService.create(request, principal.getId(), clientIp(httpRequest));
+        return adminClassroomService.create(request, principal, clientIp(httpRequest));
     }
 
     @PatchMapping("/classrooms/{id}")
@@ -64,6 +82,15 @@ public class AdminClassroomController {
             @AuthenticationPrincipal ClassFixUserPrincipal principal,
             HttpServletRequest httpRequest) {
         return adminClassroomService.update(id, request, principal.getId(), clientIp(httpRequest));
+    }
+
+    @DeleteMapping("/classrooms/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(
+            @PathVariable Long id,
+            @AuthenticationPrincipal ClassFixUserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        adminClassroomService.delete(id, principal.getId(), clientIp(httpRequest));
     }
 
     @PostMapping("/classrooms/{id}/qr")
