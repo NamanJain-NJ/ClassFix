@@ -1,0 +1,32 @@
+server:
+  address: 127.0.0.1
+  port: 18080
+  forward-headers-strategy: native
+  servlet:
+    session:
+      cookie:
+        secure: true
+  tomcat:
+    threads:
+      max: 12
+      min-spare: 1
+    max-connections: 64
+    accept-count: 32
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 3
+      minimum-idle: 1
+      connection-timeout: 5000
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db
+classfix:
+  cors:
+    origins: ${CLASSFIX_FRONTEND_URL}
+  dev:
+    seed-users: false

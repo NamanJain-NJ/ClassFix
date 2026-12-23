@@ -2,6 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { backendOrigin } from "@/lib/api";
 
 export function proxy(request: NextRequest) {
+  // Behind Render, let Spring validate the original HTTPS Origin against its allowlist.
+  if (process.env.CLASSFIX_RENDER === "true") return NextResponse.next();
+
   const host = request.headers.get("host");
   const origin = request.headers.get("origin");
 

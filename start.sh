@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -e
 
+# Development only. Docker runs the packaged services via docker-entrypoint.sh.
+if [[ "${RENDER:-}" == true || "${NODE_ENV:-}" == production ]]; then
+  echo "Use the Dockerfile for production. start.sh starts local development with H2." >&2
+  exit 1
+fi
+
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$PROJECT_ROOT/backend"
 FRONTEND_DIR="$PROJECT_ROOT/frontend"
@@ -77,18 +83,24 @@ if command -v lsof >/dev/null &&
     exit 1
 fi
 
-# 1. Detect or set JAVA_HOME
-if [ -z "$JAVA_HOME" ] || [ ! -d "$JAVA_HOME" ]; then
-  if [ -d "/Library/Java/JavaVirtualMachines/jdk-26.jdk/Contents/Home" ]; then
-    export JAVA_HOME="/Library/Java/JavaVirtualMachines/jdk-26.jdk/Contents/Home"
-  elif command -v /usr/libexec/java_home &> /dev/null; then
-    export JAVA_HOME="$(/usr/libexec/java_home 2>/dev/null || true)"
+if [[ ! -x "${JAVA_HOME:-}/bin/javac" || -z "${JAVA_HOME:-}" ]]; then
+  unset JAVA_HOME
+  if [[ -x /usr/libexec/java_home ]]; then
+    JAVA_HOME="$(/usr/libexec/java_home -v '21+')"
+    export JAVA_HOME
   fi
+fi
+if [[ -n "${JAVA_HOME:-}" ]]; then
+  export PATH="$JAVA_HOME/bin:$PATH"
+fi
+if ! javac -version 2>&1 | awk '/^javac / && $2+0 >= 21 { ok=1 } END { exit !ok }'; then
+  echo "ClassFix requires a JDK version 21 or newer." >&2
+  exit 1
 fi
 
 echo "=================================================="
 echo " Starting ClassFix (Backend & Frontend)           "
-echo " JAVA_HOME: $JAVA_HOME"
+echo " JAVA_HOME: ${JAVA_HOME:-using PATH}"
 echo "=================================================="
 
 BACKEND_PID=""
@@ -119,10 +131,6 @@ if ! "$REUSE_BACKEND"; then
     cd "$BACKEND_DIR"
     SPRING_PROFILES_ACTIVE=local \
     CLASSFIX_SERVER_PORT="$BACKEND_PORT" \
-    CLASSFIX_DEV_SEED_PASSWORD=ClassFixDevOnly1 \
-    CLASSFIX_BOOTSTRAP_ADMIN_EMAIL=admin@classfix.local \
-    CLASSFIX_BOOTSTRAP_ADMIN_PASSWORD=ClassFixAdmin123! \
-    CLASSFIX_BOOTSTRAP_ADMIN_NAME="System Administrator" \
     exec ./mvnw spring-boot:run
   ) &
   BACKEND_PID=$!
